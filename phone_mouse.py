@@ -11,6 +11,7 @@ import asyncio
 import secrets
 import threading
 import json
+import math
 import ctypes
 from ctypes import wintypes
 import tempfile
@@ -26,7 +27,6 @@ pyautogui.FAILSAFE = False
 pyautogui.PAUSE = 0
 
 user32 = ctypes.windll.user32
-MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_RIGHTDOWN = 0x0008
@@ -59,19 +59,36 @@ def get_resource_path(relative_path):
 SETTINGS_PATH = os.path.join(get_base_dir(), "settings.json")
 DEFAULT_SETTINGS = {
     "sensitivity": 1.3,
+    "sensitivity_x": None,
+    "sensitivity_y": None,
+    "separate_sensitivity": False,
+    "acceleration": True,
     "scroll_speed": 1.0,
     "invert_scroll": False
 }
 
+def apply_settings(target, values):
+    for key in ("sensitivity", "sensitivity_x", "sensitivity_y"):
+        value = values.get(key)
+        if type(value) in (int, float) and math.isfinite(value):
+            target[key] = max(0.05, min(8.0, value))
+    for key in ("separate_sensitivity", "acceleration", "invert_scroll"):
+        if isinstance(values.get(key), bool):
+            target[key] = values[key]
+    speed = values.get("scroll_speed")
+    if type(speed) in (int, float) and math.isfinite(speed):
+        target["scroll_speed"] = speed
+
 def load_settings():
+    result = DEFAULT_SETTINGS.copy()
     if os.path.exists(SETTINGS_PATH):
         try:
             with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                return {**DEFAULT_SETTINGS, **data}
+                apply_settings(result, data)
         except Exception:
             pass
-    return DEFAULT_SETTINGS.copy()
+    return result
 
 def save_settings(data):
     try:
@@ -190,13 +207,23 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query("")):
             elif t == "quality":
                 continue
             elif t == "move":
-                sens = float(settings.get("sensitivity", 1.3))
-                rem_x += float(msg.get("dx", 0)) * sens
-                rem_y += float(msg.get("dy", 0)) * sens
+                dx = float(msg.get("dx", 0))
+                dy = float(msg.get("dy", 0))
+                if not math.isfinite(dx) or not math.isfinite(dy):
+                    continue
+                sensitivity = settings["sensitivity"]
+                sensitivity_x = sensitivity_y = sensitivity
+                if settings["separate_sensitivity"]:
+                    sensitivity_x = settings["sensitivity_x"] or sensitivity
+                    sensitivity_y = settings["sensitivity_y"] or sensitivity
+                rem_x += max(-10000, min(10000, dx)) * sensitivity_x
+                rem_y += max(-10000, min(10000, dy)) * sensitivity_y
                 ix = int(rem_x)
                 iy = int(rem_y)
                 if ix != 0 or iy != 0:
-                    user32.mouse_event(MOUSEEVENTF_MOVE, ix, iy, 0, 0)
+                    point = wintypes.POINT()
+                    if user32.GetCursorPos(ctypes.byref(point)):
+                        user32.SetCursorPos(point.x + ix, point.y + iy)
                     rem_x -= ix
                     rem_y -= iy
             elif t == "click":
@@ -252,12 +279,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query("")):
                         pyautogui.hotkey("ctrl", "v")
                         root.destroy()
             elif t == "preview_settings":
-                if "sensitivity" in msg:
-                    settings["sensitivity"] = float(msg["sensitivity"])
-                if "scroll_speed" in msg:
-                    settings["scroll_speed"] = float(msg["scroll_speed"])
-                if "invert_scroll" in msg:
-                    settings["invert_scroll"] = bool(msg["invert_scroll"])
+                apply_settings(settings, msg)
             elif t == "save_settings":
                 save_settings(settings)
     except WebSocketDisconnect as exc:

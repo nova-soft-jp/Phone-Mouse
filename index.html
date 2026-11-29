@@ -241,6 +241,11 @@
   }
   #settings-panel.open {
     display: flex;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  #settings-panel .setting-card, #settings-panel label, #settings-panel .setting-header {
+    touch-action: pan-y;
   }
   .setting-card {
     background: #161b22;
@@ -264,6 +269,30 @@
     width: 100%;
     height: 28px;
     touch-action: auto;
+  }
+  .sensitivity-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    max-width: 180px;
+    touch-action: pan-y;
+  }
+  .sensitivity-fields:not([hidden]) {
+    display: grid;
+    gap: 10px;
+    touch-action: pan-y;
+  }
+  .sensitivity-controls input {
+    width: 100%;
+    min-width: 0;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    color: #e6edf3;
+    font: inherit;
+    text-align: center;
+    touch-action: auto;
+    user-select: text;
   }
 </style>
 </head>
@@ -319,11 +348,39 @@
   <div id="settings-panel">
     <h3 style="margin:0; font-size:18px;">⚙ タッチパッド設定</h3>
     <div class="setting-card">
-      <div class="setting-header">
-        <label>カーソル感度</label>
-        <span id="sensVal">1.2</span>
+      <label style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span>縦横の感度を別々に設定</span>
+        <input type="checkbox" id="separateSensitivityChk" style="width:22px; height:22px; touch-action:auto;">
+      </label>
+      <div class="sensitivity-fields" id="sharedSensitivityFields">
+        <label class="setting-header" for="sensRange">全体の感度</label>
+        <input type="range" id="sensRange" min="0.05" max="8.00" step="0.01" value="1.30">
+        <div class="sensitivity-controls">
+          <button type="button" class="btn" id="sensMinus" aria-label="全体の感度を下げる">−</button>
+          <input type="number" id="sensValue" aria-label="全体の感度の数値" inputmode="decimal" min="0.05" max="8.00" step="0.01" value="1.30">
+          <button type="button" class="btn" id="sensPlus" aria-label="全体の感度を上げる">＋</button>
+        </div>
       </div>
-      <input type="range" id="sensRange" min="0.4" max="3.5" step="0.1" value="1.2">
+      <div class="sensitivity-fields" id="separateSensitivityFields" hidden>
+        <label class="setting-header" for="sensXRange">横の感度</label>
+        <input type="range" id="sensXRange" min="0.05" max="8.00" step="0.01" value="1.30">
+        <div class="sensitivity-controls">
+          <button type="button" class="btn" id="sensXMinus" aria-label="横の感度を下げる">−</button>
+          <input type="number" id="sensXValue" aria-label="横の感度の数値" inputmode="decimal" min="0.05" max="8.00" step="0.01" value="1.30">
+          <button type="button" class="btn" id="sensXPlus" aria-label="横の感度を上げる">＋</button>
+        </div>
+        <label class="setting-header" for="sensYRange">縦の感度</label>
+        <input type="range" id="sensYRange" min="0.05" max="8.00" step="0.01" value="1.30">
+        <div class="sensitivity-controls">
+          <button type="button" class="btn" id="sensYMinus" aria-label="縦の感度を下げる">−</button>
+          <input type="number" id="sensYValue" aria-label="縦の感度の数値" inputmode="decimal" min="0.05" max="8.00" step="0.01" value="1.30">
+          <button type="button" class="btn" id="sensYPlus" aria-label="縦の感度を上げる">＋</button>
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span>カーソル加速</span>
+        <input type="checkbox" id="accelerationChk" checked style="width:22px; height:22px; touch-action:auto;">
+      </label>
     </div>
     <div class="setting-card">
       <div class="setting-header">
@@ -458,8 +515,14 @@
         return;
       }
       if (msg.type === "init_settings" && msg.settings) {
-        document.getElementById("sensRange").value = msg.settings.sensitivity;
-        document.getElementById("sensVal").textContent = msg.settings.sensitivity;
+        const shared = msg.settings.sensitivity ?? 1.3;
+        savedSensitivityX = msg.settings.sensitivity_x ?? null;
+        savedSensitivityY = msg.settings.sensitivity_y ?? null;
+        setSensitivity(shared);
+        setSensitivityX(savedSensitivityX ?? shared);
+        setSensitivityY(savedSensitivityY ?? shared);
+        showSensitivityMode(msg.settings.separate_sensitivity === true);
+        document.getElementById("accelerationChk").checked = msg.settings.acceleration ?? true;
         document.getElementById("scrollRange").value = msg.settings.scroll_speed;
         document.getElementById("scrollVal").textContent = msg.settings.scroll_speed;
         document.getElementById("invertChk").checked = msg.settings.invert_scroll;
@@ -598,6 +661,8 @@
   const pad = document.getElementById("pad");
   const dragBadge = document.getElementById("dragBadge");
   let lastX = 0, lastY = 0;
+  let lastMoveTime = 0;
+  let fingerSpeed = 0;
   let startX = 0, startY = 0;
   let startTime = 0;
   let moved = false, maxFingers = 0;
@@ -629,6 +694,8 @@
     if (touches.length === 1) {
       lastX = startX = touches[0].clientX;
       lastY = startY = touches[0].clientY;
+      lastMoveTime = e.timeStamp;
+      fingerSpeed = 0;
       startTime = now;
       moved = false;
 
@@ -650,9 +717,11 @@
     }
   }, { passive: false });
 
-  function moveCursor(x, y) {
+  function moveCursor(x, y, time) {
     const dx = x - lastX;
     const dy = y - lastY;
+    const elapsed = Math.max(4, time - lastMoveTime);
+    lastMoveTime = time;
 
     if (Math.hypot(x - startX, y - startY) > 6) {
       moved = true;
@@ -663,8 +732,15 @@
       }
     }
 
-    pendingDx += dx;
-    pendingDy += dy;
+    const speed = Math.hypot(dx, dy) / elapsed;
+    fingerSpeed += (speed - fingerSpeed) * (1 - Math.exp(-elapsed / 24));
+    const gain = accelerationCheckbox.checked
+      ? 1 + Math.min(1.2, Math.max(0, fingerSpeed - 0.35) * 0.8)
+      : 1;
+    const moveX = dx * gain;
+    const moveY = dy * gain;
+    pendingDx += moveX;
+    pendingDy += moveY;
     lastX = x;
     lastY = y;
     const distance = Math.max(Math.abs(dx), Math.abs(dy));
@@ -677,11 +753,11 @@
         return;
       }
       // Send the leading half now and spread the rest over one short interval.
-      pendingDx -= dx / 2;
-      pendingDy -= dy / 2;
+      pendingDx -= moveX / 2;
+      pendingDy -= moveY / 2;
       flushMotion();
-      pendingDx = dx / 2;
-      pendingDy = dy / 2;
+      pendingDx = moveX / 2;
+      pendingDy = moveY / 2;
       smoothMoveTimer = setTimeout(flushMotion, 8);
     }
   }
@@ -697,7 +773,7 @@
     if (e.type === "pointerrawupdate") receivedRawMove = true;
     else if (receivedRawMove) return;
     receivedPointerMove = true;
-    moveCursor(e.clientX, e.clientY);
+    moveCursor(e.clientX, e.clientY, e.timeStamp);
   }
 
   pad.addEventListener("pointermove", handlePointerMove);
@@ -712,7 +788,7 @@
     e.preventDefault();
     const touches = e.targetTouches;
     if (touches.length === 1 && maxFingers === 1) {
-      if (!receivedPointerMove) moveCursor(touches[0].clientX, touches[0].clientY);
+      if (!receivedPointerMove) moveCursor(touches[0].clientX, touches[0].clientY, e.timeStamp);
     } else if (touches.length === 2) {
       const midX = (touches[0].clientX + touches[1].clientX) / 2;
       const midY = (touches[0].clientY + touches[1].clientY) / 2;
@@ -881,9 +957,50 @@
     panel.classList.remove("open");
   };
 
-  document.getElementById("sensRange").oninput = (e) => {
-    document.getElementById("sensVal").textContent = e.target.value;
-    sendNow({ type: "preview_settings", sensitivity: parseFloat(e.target.value) });
+  function bindSensitivity(id, setting, onPreview) {
+    const range = document.getElementById(id + "Range");
+    const number = document.getElementById(id + "Value");
+    function apply(value, preview = false) {
+      if (Number.isFinite(value)) range.value = value.toFixed(2);
+      const adjusted = Number(range.value);
+      number.value = adjusted.toFixed(2);
+      if (preview) {
+        onPreview?.(adjusted);
+        sendNow({ type: "preview_settings", [setting]: adjusted });
+      }
+    }
+    range.oninput = () => apply(range.valueAsNumber, true);
+    number.onchange = () => apply(number.valueAsNumber, true);
+    document.getElementById(id + "Minus").onclick = () => apply(range.valueAsNumber - 0.01, true);
+    document.getElementById(id + "Plus").onclick = () => apply(range.valueAsNumber + 0.01, true);
+    return apply;
+  }
+  let savedSensitivityX = null;
+  let savedSensitivityY = null;
+  const separateSensitivity = document.getElementById("separateSensitivityChk");
+  const setSensitivity = bindSensitivity("sens", "sensitivity");
+  const setSensitivityX = bindSensitivity("sensX", "sensitivity_x", value => { savedSensitivityX = value; });
+  const setSensitivityY = bindSensitivity("sensY", "sensitivity_y", value => { savedSensitivityY = value; });
+
+  function showSensitivityMode(separate) {
+    separateSensitivity.checked = separate;
+    document.getElementById("sharedSensitivityFields").hidden = separate;
+    document.getElementById("separateSensitivityFields").hidden = !separate;
+  }
+
+  separateSensitivity.onchange = () => {
+    const separate = separateSensitivity.checked;
+    if (separate) {
+      const shared = document.getElementById("sensRange").valueAsNumber;
+      setSensitivityX(savedSensitivityX ?? shared);
+      setSensitivityY(savedSensitivityY ?? shared);
+    }
+    showSensitivityMode(separate);
+    sendNow({ type: "preview_settings", separate_sensitivity: separate });
+  };
+  const accelerationCheckbox = document.getElementById("accelerationChk");
+  accelerationCheckbox.onchange = (e) => {
+    sendNow({ type: "preview_settings", acceleration: e.target.checked });
   };
   document.getElementById("scrollRange").oninput = (e) => {
     document.getElementById("scrollVal").textContent = e.target.value;

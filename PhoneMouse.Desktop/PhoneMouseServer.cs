@@ -38,6 +38,9 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private string token = NewToken();
     private string url = "";
     private double sensitivity = 1.3, scrollSpeed = 1.0, remX, remY;
+    private double? sensitivityX, sensitivityY;
+    private bool separateSensitivity;
+    private bool acceleration = true;
     private bool invertScroll;
     private int signalBars;
     private readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse", "settings.json");
@@ -146,7 +149,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         Publish(newSession ? "接続完了" : null, true, connectionNotice: newSession);
         try
         {
-            await SendJson(socket, new { type = "init_settings", settings = new { sensitivity, scroll_speed = scrollSpeed, invert_scroll = invertScroll } }, ctx.RequestAborted);
+            await SendJson(socket, new { type = "init_settings", settings = CaptureSettings() }, ctx.RequestAborted);
             var buffer = new byte[8192];
             while (socket.State == WebSocketState.Open)
             {
@@ -223,7 +226,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         var type = GetString(m, "type"); double num(string key, double fallback = 0) => m.TryGetProperty(key, out var v) && v.TryGetDouble(out var n) ? n : fallback;
         switch (type)
         {
-            case "move": remX += num("dx") * sensitivity; remY += num("dy") * sensitivity; int x=(int)remX,y=(int)remY; remX-=x;remY-=y;if(x!=0||y!=0) mouse_event(1, x, y, 0, 0); break;
+            case "move": MoveCursor(num("dx"), num("dy")); break;
             case "click": Click(false); break; case "double_click": Click(false); Click(false); break; case "right_click": Click(true); break;
             case "mouse_down": mouse_event(2,0,0,0,0); break; case "mouse_up": mouse_event(4,0,0,0,0); break;
             case "scroll": int wheel=(int)(num("dy")*scrollSpeed*4*(invertScroll?-1:1)); if(wheel!=0) mouse_event(0x800,0,0,wheel,0); break;
@@ -234,13 +237,60 @@ public sealed class PhoneMouseServer : IAsyncDisposable
             case "display_off": TurnDisplayOff(); break;
             case "copy": PressControlShortcut(0x43); break;
             case "type_text": var text=GetString(m,"text"); if(text.Length>0) System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { System.Windows.Clipboard.SetText(text); PressControlShortcut(0x56); }); break;
-            case "preview_settings": sensitivity=num("sensitivity",sensitivity);scrollSpeed=num("scroll_speed",scrollSpeed);if(m.TryGetProperty("invert_scroll",out var inv))invertScroll=inv.GetBoolean();break;
+            case "preview_settings": ApplySettings(m); break;
             case "save_settings": SaveSettings();break;
             case "quality":
                 var bars = Math.Clamp((int)num("bars"), 0, 3);
                 if (bars != signalBars) { signalBars = bars; Publish(); }
                 break;
         }
+    }
+
+    private void MoveCursor(double dx, double dy)
+    {
+        if (!double.IsFinite(dx) || !double.IsFinite(dy)) return;
+        remX += Math.Clamp(dx, -10000, 10000) * (separateSensitivity ? sensitivityX ?? sensitivity : sensitivity);
+        remY += Math.Clamp(dy, -10000, 10000) * (separateSensitivity ? sensitivityY ?? sensitivity : sensitivity);
+        var x = (int)remX;
+        var y = (int)remY;
+        remX -= x;
+        remY -= y;
+        if (x == 0 && y == 0) return;
+        if (GetCursorPos(out var point))
+            SetCursorPos(point.X + x, point.Y + y);
+    }
+
+    private object CaptureSettings() => new
+    {
+        sensitivity,
+        sensitivity_x = sensitivityX,
+        sensitivity_y = sensitivityY,
+        separate_sensitivity = separateSensitivity,
+        acceleration,
+        scroll_speed = scrollSpeed,
+        invert_scroll = invertScroll
+    };
+
+    private void ApplySettings(JsonElement settings)
+    {
+        double? ReadNumber(string name) =>
+            settings.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+            value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
+
+        double? ReadSensitivity(string name, double? fallback) =>
+            ReadNumber(name) is double value ? Math.Clamp(value, 0.05, 8.0) : fallback;
+
+        bool ReadBoolean(string name, bool fallback) =>
+            settings.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? value.GetBoolean() : fallback;
+
+        sensitivity = ReadSensitivity("sensitivity", sensitivity) ?? sensitivity;
+        sensitivityX = ReadSensitivity("sensitivity_x", sensitivityX);
+        sensitivityY = ReadSensitivity("sensitivity_y", sensitivityY);
+        separateSensitivity = ReadBoolean("separate_sensitivity", separateSensitivity);
+        acceleration = ReadBoolean("acceleration", acceleration);
+        scrollSpeed = ReadNumber("scroll_speed") ?? scrollSpeed;
+        invertScroll = ReadBoolean("invert_scroll", invertScroll);
     }
 
     private static string GetString(JsonElement m,string key)=>m.TryGetProperty(key,out var x)?x.GetString()??"":"";
@@ -303,8 +353,8 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     }
     private static byte[] MakeQr(string value){if(string.IsNullOrEmpty(value))return [];using var qr=new QRCodeGenerator().CreateQrCode(value,QRCodeGenerator.ECCLevel.Q);return new PngByteQRCode(qr).GetGraphic(8);}
     private void Publish(string? notice=null,bool? connected=null,bool error=false,bool connectionNotice=false,bool disconnectNotice=false)=>Updated?.Invoke(new(url,MakeQr(url),connected??(active?.State==WebSocketState.Open),notice,error,signalBars,phonePageOpened,connectionNotice,disconnectNotice));
-    private void LoadSettings(){try{if(!File.Exists(settingsPath))return;using var d=JsonDocument.Parse(File.ReadAllText(settingsPath));var r=d.RootElement;if(r.TryGetProperty("sensitivity",out var a))sensitivity=a.GetDouble();if(r.TryGetProperty("scroll_speed",out var b))scrollSpeed=b.GetDouble();if(r.TryGetProperty("invert_scroll",out var c))invertScroll=c.GetBoolean();}catch{}}
-    private void SaveSettings(){try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);File.WriteAllText(settingsPath,JsonSerializer.Serialize(new{sensitivity,scroll_speed=scrollSpeed,invert_scroll=invertScroll},new JsonSerializerOptions{WriteIndented=true}));}catch{}}
+    private void LoadSettings(){try{if(!File.Exists(settingsPath))return;using var document=JsonDocument.Parse(File.ReadAllText(settingsPath));ApplySettings(document.RootElement);}catch{}}
+    private void SaveSettings(){try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);File.WriteAllText(settingsPath,JsonSerializer.Serialize(CaptureSettings(),new JsonSerializerOptions{WriteIndented=true}));}catch{}}
     public async ValueTask DisposeAsync()
     {
         WebSocket? socket;
@@ -328,6 +378,20 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     }
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags,int dx,int dy,int data,nint extra);
     [DllImport("user32.dll")] private static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out CursorPoint point);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool LockWorkStation();
