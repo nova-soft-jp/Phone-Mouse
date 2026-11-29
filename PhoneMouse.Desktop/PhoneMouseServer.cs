@@ -29,6 +29,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private const uint ScMonitorPower = 0xF170;
     private const int HwndBroadcast = 0xFFFF;
     private readonly object gate = new();
+    private readonly PhotoReceiver photoReceiver = new();
     private WebApplication? app;
     private WebSocket? active;
     private bool stopping;
@@ -81,6 +82,8 @@ public sealed class PhoneMouseServer : IAsyncDisposable
             context.Response.StatusCode = context.Request.Query["token"] == token ? StatusCodes.Status204NoContent : StatusCodes.Status410Gone;
             return Task.CompletedTask;
         });
+        app.MapPost("/photos", (HttpContext context) => photoReceiver.ReceiveAsync(
+            context, () => context.Request.Headers["X-PhoneMouse-Token"] == token));
         app.Map("/ws", HandleSocketAsync);
         await app.StartAsync();
         Publish(null);
@@ -149,7 +152,12 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         Publish(newSession ? "接続完了" : null, true, connectionNotice: newSession);
         try
         {
-            await SendJson(socket, new { type = "init_settings", settings = CaptureSettings() }, ctx.RequestAborted);
+            await SendJson(socket, new
+            {
+                type = "init_settings",
+                settings = CaptureSettings(),
+                features = new { photo_upload = true }
+            }, ctx.RequestAborted);
             var buffer = new byte[8192];
             while (socket.State == WebSocketState.Open)
             {
