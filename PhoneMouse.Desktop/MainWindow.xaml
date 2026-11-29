@@ -69,8 +69,12 @@
                 </StackPanel>
               </Border>
             </Grid>
-            <StackPanel x:Name="DetailView" Visibility="Collapsed" MaxWidth="700" HorizontalAlignment="Left">
-              <TextBlock x:Name="DetailTitle" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18"/>
+            <StackPanel x:Name="DetailView" Visibility="Collapsed" MaxWidth="760">
+              <DockPanel Margin="0,0,0,16">
+                <Button DockPanel.Dock="Right" Content="ホームへ" Tag="home" Click="Nav_Click"
+                        Style="{StaticResource FlatActionButton}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DetailTitle" FontSize="28" FontWeight="SemiBold"/>
+              </DockPanel>
               <TextBlock x:Name="DetailText" FontSize="15" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" LineHeight="28"/>
             </StackPanel>
             <StackPanel x:Name="HistoryView" Visibility="Collapsed" MaxWidth="760">
@@ -102,8 +106,12 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </StackPanel>
-            <StackPanel x:Name="SettingsView" Visibility="Collapsed" MaxWidth="700" HorizontalAlignment="Left">
-              <TextBlock Text="設定" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <StackPanel x:Name="SettingsView" Visibility="Collapsed" MaxWidth="760">
+              <DockPanel Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Content="ホームへ" Tag="home" Click="Nav_Click"
+                        Style="{StaticResource FlatActionButton}" VerticalAlignment="Center"/>
+                <TextBlock Text="設定" FontSize="28" FontWeight="SemiBold"/>
+              </DockPanel>
               <TextBlock Text="アプリ画面の色を選べます。" FontSize="15" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,20"/>
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="DarkThemeButton" Content="ダーク" Style="{StaticResource FlatActionButton}" Click="DarkTheme_Click" Margin="0,0,10,0"/>
