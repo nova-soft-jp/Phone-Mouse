@@ -143,9 +143,9 @@
             <StackPanel DockPanel.Dock="Top">
               <TextBlock Text="メニュー" FontSize="18" FontWeight="SemiBold" Margin="12,0,0,14"/>
               <Button Content="⌂   ホーム" Tag="home" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
-              <Button Content="▣   接続ガイド" Tag="guide" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
-              <Button Content="⌖   操作方法" Tag="controls" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
               <Button Content="⚙   設定" Tag="settings" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
+              <Button Content="⌖   操作方法" Tag="controls" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
+              <Button Content="▣   接続ガイド" Tag="guide" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
               <Button Content="↻   更新内容" Tag="updates" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
               <Button Content="ⓘ   ウィンドウと終了" Tag="window" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
               <Button Content="!   接続できないとき" Tag="trouble" Click="Nav_Click" Style="{StaticResource MenuNavigationButton}"/>
