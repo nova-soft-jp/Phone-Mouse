@@ -82,6 +82,12 @@
               </Border>
               <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,16,0,0">
                 <StackPanel>
+                  <CheckBox x:Name="ExitOnCloseCheck" Content="×で完全に終了" FontSize="15"/>
+                  <TextBlock Text="オンにすると、ウィンドウを閉じたときにスマホとの接続も終了します。" FontSize="12" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="24,8,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,16,0,0">
+                <StackPanel>
                   <TextBlock Text="通知" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
                   <CheckBox x:Name="NotifyConnectionCheck" Content="接続完了を通知" IsChecked="True" Margin="0,4" Checked="NotificationPreference_Changed" Unchecked="NotificationPreference_Changed"/>
                   <CheckBox x:Name="NotifyDisconnectCheck" Content="接続解除を通知" IsChecked="True" Margin="0,4" Checked="NotificationPreference_Changed" Unchecked="NotificationPreference_Changed"/>

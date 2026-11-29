@@ -55,15 +55,17 @@ internal sealed record AppUpdate(Version Version, Uri DownloadUrl, long Size, st
             System.Runtime.InteropServices.Architecture.X64 &&
         Environment.ProcessPath is not null;
 
-    public async Task PrepareAsync()
+    public async Task PrepareAsync(CancellationToken cancellationToken)
     {
         if (!CanReplaceExecutable()) throw new InvalidOperationException("更新対象の実行ファイルを確認できません。");
         var target = Environment.ProcessPath!;
         var staged = target + "." + Guid.NewGuid().ToString("N") + ".download";
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
         try
         {
-            await DownloadAsync(staged, timeout.Token).ConfigureAwait(false);
+            await DownloadAsync(staged, timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
             var file = FileVersionInfo.GetVersionInfo(staged);
             if (new Version(file.FileMajorPart, file.FileMinorPart, file.FileBuildPart) != Version)
                 throw new InvalidDataException("配布ファイルのバージョンが一致しません。");
