@@ -36,11 +36,15 @@
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#F05252" Margin="0,0,8,0"/>
                     <TextBlock x:Name="StatusText" Text="未接続" Foreground="#F87171"/>
-                    <Canvas Width="24" Height="21" Margin="8,0,0,0" AutomationProperties.Name="通信状態">
-                      <Path x:Name="SignalBar1" Data="M 9,13 A 4.25,4.25 0 0 1 15,13" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
-                      <Path x:Name="SignalBar2" Data="M 5.5,9.5 A 9.2,9.2 0 0 1 18.5,9.5" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
-                      <Path x:Name="SignalBar3" Data="M 2,6 A 14.2,14.2 0 0 1 22,6" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                    <Canvas x:Name="SignalIcon" Width="24" Height="21" Margin="8,0,0,0" AutomationProperties.Name="通信状態：未接続">
+                      <Path x:Name="SignalBar1" Data="M 9,13 A 4.25,4.25 0 0 1 15,13" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      <Path x:Name="SignalBar2" Data="M 5.5,9.5 A 9.2,9.2 0 0 1 18.5,9.5" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      <Path x:Name="SignalBar3" Data="M 2,6 A 14.2,14.2 0 0 1 22,6" Stroke="{DynamicResource MainText}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                       <Ellipse Canvas.Left="10.5" Canvas.Top="15" Width="3" Height="3" Fill="{DynamicResource MainText}"/>
+                      <Canvas x:Name="SignalSlash">
+                        <Path Data="M 3,2 L 21,18" Stroke="{DynamicResource PanelBackground}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <Path Data="M 3,2 L 21,18" Stroke="#F05252" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      </Canvas>
                     </Canvas>
                   </StackPanel>
                   <TextBlock Text="カメラでQRコードを読み取ります" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,8,0,12" HorizontalAlignment="Center"/>

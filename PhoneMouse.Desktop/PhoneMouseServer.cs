@@ -19,7 +19,7 @@ using QRCoder;
 
 namespace PhoneMouse.Desktop;
 
-public sealed record ServerUpdate(string Url, byte[] Qr, bool Connected, string? Notice = null, bool IsError = false, int SignalBars = 0, bool PhonePageOpened = false, bool IsConnectionNotice = false, bool IsDisconnectNotice = false);
+public sealed record ServerUpdate(string Url, byte[] Qr, bool Connected, string? Notice = null, bool IsError = false, int SignalBars = -1, bool PhonePageOpened = false, bool IsConnectionNotice = false, bool IsDisconnectNotice = false);
 
 public sealed class PhoneMouseServer : IAsyncDisposable
 {
@@ -43,7 +43,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private bool separateSensitivity;
     private bool acceleration = true;
     private bool invertScroll;
-    private int signalBars;
+    private int signalBars = -1;
     private readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse", "settings.json");
     public event Action<ServerUpdate>? Updated;
     public event Action? CursorLocateRequested;
@@ -118,7 +118,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         {
             socket = active;
             sessionActive = false;
-            signalBars = 0;
+            signalBars = -1;
             phonePageOpened = false;
             grace?.Cancel(); grace?.Dispose(); grace = null;
         }
@@ -148,7 +148,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
             }
             newSession = !sessionActive;
             sessionActive = true;
-            active = socket; signalBars = 0; grace?.Cancel(); grace?.Dispose(); grace = null;
+            active = socket; signalBars = -1; grace?.Cancel(); grace?.Dispose(); grace = null;
         }
         Publish(newSession ? "接続完了" : null, true, connectionNotice: newSession);
         try
@@ -179,10 +179,18 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         catch (Exception) { }
         finally
         {
-            bool wasCurrent; lock (gate) { wasCurrent = ReferenceEquals(active, socket); if (wasCurrent) active = null; }
+            bool wasCurrent;
+            lock (gate)
+            {
+                wasCurrent = ReferenceEquals(active, socket);
+                if (wasCurrent)
+                {
+                    active = null;
+                    signalBars = -1;
+                }
+            }
             if (wasCurrent)
             {
-                signalBars = 0;
                 var code = (int?)socket.CloseStatus ?? 1006;
                 if (code == 4002)
                 {
@@ -193,12 +201,10 @@ public sealed class PhoneMouseServer : IAsyncDisposable
                 {
                     // Mobile browsers can pause or close the socket when sent to the background.
                     // Keep this as a one-day grace session and avoid repeated balloon notifications.
-                    // An explicit pagehide (4004) means the user closed/navigated away from the
-                    // control tab, so show disconnected while retaining the grace session.
-                    Publish(null, code != 4004);
+                    Publish();
                     lock (gate)
                     {
-                        if (!stopping)
+                        if (!stopping && active is null)
                         {
                             grace?.Cancel();
                             grace?.Dispose();

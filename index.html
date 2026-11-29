@@ -63,7 +63,10 @@
     color: #e6edf3;
     flex-shrink: 0;
   }
-  .signal-icon .quality-arc { display: none; }
+  .signal-icon[data-bars] .quality-slash,
+  .signal-icon[data-bars="0"] .quality-arc,
+  .signal-icon[data-bars="1"] .quality-arc:nth-child(n+2),
+  .signal-icon[data-bars="2"] .quality-arc:nth-child(3) { display: none; }
   .connection-alert {
     display: none;
     margin: 8px 10px;
@@ -319,6 +322,8 @@
         <path class="quality-arc" d="M5.5 9.5a9.2 9.2 0 0 1 13 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
         <path class="quality-arc" d="M2 6a14.2 14.2 0 0 1 20 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
         <circle cx="12" cy="16.5" r="1.5" fill="currentColor"/>
+        <path class="quality-slash" d="M3 2l18 16" fill="none" stroke="#21262d" stroke-width="4.5" stroke-linecap="round"/>
+        <path class="quality-slash" d="M3 2l18 16" fill="none" stroke="#f85149" stroke-width="2.2" stroke-linecap="round"/>
       </svg>
     </div>
     <input id="textInput" type="text" placeholder="PCへ文字入力..." enterkeyhint="send" readonly>
@@ -434,7 +439,7 @@
   let qualityWatchdog = null;
   let pingSequence = 0;
   let lastPongAt = 0;
-  let currentSignalBars = 0;
+  let currentSignalBars = null;
   const pendingPings = new Map();
   const recentRtts = [];
 
@@ -444,15 +449,17 @@
   }
 
   function setSignalBars(count, reportSocket = null) {
-    count = Math.max(0, Math.min(3, count));
-    const changed = count !== currentSignalBars;
+    if (count === currentSignalBars) return;
     currentSignalBars = count;
-    const arcs = document.querySelectorAll("#wifiQuality .quality-arc");
-    arcs.forEach((arc, index) => { arc.style.display = index < count ? "block" : "none"; });
-    document.getElementById("wifiQuality").setAttribute(
-      "aria-label", count === 0 ? "通信状態：未接続" : `通信状態：${count}本`
-    );
-    if (changed && reportSocket && reportSocket.readyState === WebSocket.OPEN) {
+    const icon = document.getElementById("wifiQuality");
+    if (count === null) {
+      icon.removeAttribute("data-bars");
+      icon.setAttribute("aria-label", "通信状態：未接続");
+    } else {
+      icon.setAttribute("data-bars", count);
+      icon.setAttribute("aria-label", count === 0 ? "通信状態：非常に不安定" : `通信状態：${count}本`);
+    }
+    if (count !== null && reportSocket?.readyState === WebSocket.OPEN) {
       reportSocket.send(JSON.stringify({ type: "quality", bars: count }));
     }
   }
@@ -465,8 +472,7 @@
     pendingPings.clear();
     recentRtts.length = 0;
     lastPongAt = 0;
-    currentSignalBars = 0;
-    setSignalBars(0);
+    setSignalBars(null);
   }
 
   function startQualityMonitor(socket) {
@@ -486,7 +492,12 @@
     sendPing();
     pingTimer = setInterval(sendPing, 2000);
     qualityWatchdog = setInterval(() => {
-      if (ws !== socket || Date.now() - lastPongAt <= 6000) return;
+      if (ws !== socket) return;
+      const timeWithoutReply = Date.now() - lastPongAt;
+      if (timeWithoutReply <= 6000) {
+        if (timeWithoutReply >= 4000 && currentSignalBars !== null) setSignalBars(0, socket);
+        return;
+      }
       socket.close(4003, "PCからの応答がありません");
       handleSocketClose(socket, 4003);
     }, 1000);
@@ -537,7 +548,7 @@
         recentRtts.push(rtt);
         if (recentRtts.length > 3) recentRtts.shift();
         const averageRtt = recentRtts.reduce((sum, value) => sum + value, 0) / recentRtts.length;
-        setSignalBars(averageRtt < 120 ? 3 : averageRtt < 350 ? 2 : 1, socket);
+        setSignalBars(averageRtt < 120 ? 3 : averageRtt < 350 ? 2 : averageRtt < 700 ? 1 : 0, socket);
         return;
       }
       if (msg.type === "init_settings" && msg.settings) {

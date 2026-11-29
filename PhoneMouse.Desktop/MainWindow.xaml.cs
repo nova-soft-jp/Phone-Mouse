@@ -202,7 +202,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 : update.IsError && !string.IsNullOrWhiteSpace(update.Notice)
                     ? update.Notice ?? "接続を開始できませんでした。ネットワーク設定を確認してください。"
                     : "スマホも同じWi-Fiに接続してください。VPNやゲストWi-Fiで届かない場合は、PCのQRを更新して読み直します。";
-            ConnectionStageText.Text = update.SignalBars > 0
+            ConnectionStageText.Text = update.Connected && update.SignalBars >= 0
                 ? "③ 操作接続完了"
                 : update.PhonePageOpened
                     ? "② スマホがページを開きました。操作接続を確認中です。"
@@ -213,9 +213,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 var bitmap = new BitmapImage(); bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = ms; bitmap.EndInit(); bitmap.Freeze(); QrImage.Source = bitmap;
             }
             connected = update.Connected;
-            SignalBar1.Visibility = update.SignalBars >= 1 ? Visibility.Visible : Visibility.Collapsed;
-            SignalBar2.Visibility = update.SignalBars >= 2 ? Visibility.Visible : Visibility.Collapsed;
-            SignalBar3.Visibility = update.SignalBars >= 3 ? Visibility.Visible : Visibility.Collapsed;
+            var displayedBars = !update.Connected || update.SignalBars < 0 ? 3 : update.SignalBars;
+            SignalBar1.Visibility = displayedBars >= 1 ? Visibility.Visible : Visibility.Collapsed;
+            SignalBar2.Visibility = displayedBars >= 2 ? Visibility.Visible : Visibility.Collapsed;
+            SignalBar3.Visibility = displayedBars >= 3 ? Visibility.Visible : Visibility.Collapsed;
+            SignalSlash.Visibility = update.Connected ? Visibility.Collapsed : Visibility.Visible;
+            var signalDescription = !update.Connected ? "通信状態：未接続" : update.SignalBars switch
+            {
+                < 0 => "通信状態：確認中",
+                0 => "通信状態：非常に不安定",
+                _ => $"通信状態：{displayedBars}本"
+            };
+            System.Windows.Automation.AutomationProperties.SetName(SignalIcon, signalDescription);
+            SignalIcon.ToolTip = signalDescription;
             var dotColor = update.Connected ? System.Windows.Media.Color.FromRgb(55, 205, 125) : System.Windows.Media.Color.FromRgb(240, 82, 82);
             var textColor = update.Connected ? System.Windows.Media.Color.FromRgb(91, 224, 153) : System.Windows.Media.Color.FromRgb(248, 113, 113);
             StatusDot.Fill = new SolidColorBrush(dotColor);
