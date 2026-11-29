@@ -21,7 +21,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool connected;
     private bool menuOpen;
     private bool darkTheme = true;
-    private bool exitOnWindowClose;
     private bool loadingStartupOption;
     // XAML initialization fires Checked events for initially checked boxes.
     // Keep preference persistence disabled until InitializeComponent finishes.
@@ -40,10 +39,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         AppVersionText.Text = $"バージョン {AppUpdate.CurrentVersion.ToString(3)}";
         LoadThemePreference();
         ApplyTheme(darkTheme, false);
-        exitOnWindowClose = LoadExitOnClosePreference();
-        ExitOnCloseCheck.IsChecked = exitOnWindowClose;
-        ExitOnCloseCheck.Checked += ExitOnClose_Changed;
-        ExitOnCloseCheck.Unchecked += ExitOnClose_Changed;
         loadingNotificationPreferences = true;
         LoadNotificationPreferences();
         NotifyConnectionCheck.IsChecked = notifyConnection;
@@ -241,7 +236,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             "guide" => ("接続ガイド", "1. PCとスマートフォンを同じWi-Fiに接続します。\n\n2. スマートフォンのカメラでホーム画面のQRコードを読み取り、表示されたURLを開きます。\n\n3. 接続中の表示になれば準備完了です。\n\n接続できない場合は、PCとスマートフォンが同じネットワークにいるか、WindowsのファイアウォールでPhone-Mouseが許可されているか確認してください。QRコードを更新すると古いリンクは使えなくなります。"),
             "controls" => ("スマートフォンでの操作", "1本指でなぞる：カーソル移動\n\n1本指でタップ：左クリック（すばやく2回でダブルクリック）\n\n2本指でタップ：右クリック\n\n2本指で上下に動かす：スクロール\n\n押したまま動かす：ドラッグ\n\n左右スワイプ：前／次のページ\n\n上部の入力欄：PCへ文字を送信"),
-            "window" => ("ウィンドウと終了", "初期設定では、ウィンドウ右上の「×」を押すと通知領域に移動し、スマートフォンとの接続が続きます。再表示するには、タスクバー右下のPhone-Mouseアイコンをクリックします。\n\n完全に終了するときは、通知領域のPhone-Mouseアイコンを右クリックして「終了」を選びます。「×」で完全に終了したい場合は、設定で切り替えられます。"),
+            "window" => ("ウィンドウと終了", "ウィンドウ右上の「×」を押すと通知領域に移動し、スマートフォンとの接続が続きます。再表示するには、タスクバー右下のPhone-Mouseアイコンをクリックします。\n\n完全に終了するときは、通知領域のPhone-Mouseアイコンを右クリックして「終了」を選びます。"),
             _ => ("接続できないとき", "・PCとスマートフォンが同じWi-Fiに接続されているか確認してください。\n\n・QRコードを更新した場合は、新しいQRコードを読み取ってください。\n\n・スマートフォン側で前の接続タブを閉じてから、もう一度QRコードを読み取ってください。\n\n・Windowsのファイアウォールが通信を止めていないか確認してください。")
         };
         SetMenuOpen(false);
@@ -359,29 +354,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
     }
 
-    private static string ExitOnClosePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse", "exit-on-close.txt");
-
-    private static bool LoadExitOnClosePreference()
-    {
-        try { return File.Exists(ExitOnClosePath) && bool.TryParse(File.ReadAllText(ExitOnClosePath), out var enabled) && enabled; }
-        catch { return false; }
-    }
-
-    private void ExitOnClose_Changed(object sender, RoutedEventArgs e)
-    {
-        exitOnWindowClose = ExitOnCloseCheck.IsChecked == true;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(ExitOnClosePath)!);
-            File.WriteAllText(ExitOnClosePath, exitOnWindowClose.ToString());
-        }
-        catch (Exception ex)
-        {
-            if (notifyError) tray?.ShowBalloonTip(2500, "Phone-Mouse", $"終了設定を保存できませんでした: {ex.Message}", ToolTipIcon.Error);
-        }
-    }
-
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (exiting)
@@ -392,10 +364,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
 
         e.Cancel = true;
-        if (exitOnWindowClose)
-            Dispatcher.BeginInvoke(new Action(() => _ = ExitAsync()));
-        else
-            Hide();
+        Hide();
     }
     private void RestoreWindow() { if (exiting) return; Show(); WindowState = WindowState.Normal; Activate(); }
     private void OnDisplayChanged(object? sender, EventArgs e) { }
