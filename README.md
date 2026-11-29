@@ -50,6 +50,8 @@ QRコードを更新すると、前のQRコードでの接続は解除されま�
 
 PCアプリのQRコードの下に、現在のバージョンが表示されます。起動時に新しいバージョンが見つかった場合は「更新して再起動」を押すと、アプリ内で更新できます。更新機能のない旧版からは、更新機能付きの版を一度ダウンロードしてください。
 
+PCアプリの左メニュー「更新内容」で変更履歴を確認できます。アプリ内更新のあと最初に起動したときは、この画面が自動で開きます。新版の情報は GitHub Releases のリリース説明を使います。
+
 - [変更履歴を見る](https://github.com/nova-soft-jp/Phone-Mouse/commits/main/)
 - [公開状況（Deployments）を見る](https://github.com/nova-soft-jp/Phone-Mouse/deployments)
 - [リリース一覧を見る](https://github.com/nova-soft-jp/Phone-Mouse/releases)

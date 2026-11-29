@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace PhoneMouse.Desktop;
 
-internal sealed record AppUpdate(Version Version, Uri DownloadUrl, long Size, string Digest)
+internal sealed record AppUpdate(Version Version, Uri DownloadUrl, long Size, string Digest, string Notes)
 {
     private const string Repository = "nova-soft-jp/Phone-Mouse";
     private const string AssetName = "PhoneMouse.exe";
@@ -42,10 +42,34 @@ internal sealed record AppUpdate(Version Version, Uri DownloadUrl, long Size, st
             var size = asset.GetProperty("size").GetInt64();
             if (size <= 0 || size >= 2L * 1024 * 1024 * 1024) return null;
             var url = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}");
-            return new AppUpdate(version, url, size, digest[7..]);
+            return new AppUpdate(version, url, size, digest[7..], ReadReleaseNotes(release.RootElement));
         }
         return null;
     }
+
+    internal static async Task<IReadOnlyList<UpdateEntry>> GetPublishedHistoryAsync(Version current, CancellationToken cancellationToken)
+    {
+        var entries = new List<UpdateEntry>();
+        const int pageSize = 100;
+        for (var page = 1; ; page++)
+        {
+            using var response = await Client.GetAsync($"https://api.github.com/repos/{Repository}/releases?per_page={pageSize}&page={page}", cancellationToken);
+            response.EnsureSuccessStatusCode();
+            using var data = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            foreach (var item in data.RootElement.EnumerateArray())
+            {
+                var tag = item.GetProperty("tag_name").GetString();
+                if (tag is null || !Version.TryParse(tag.TrimStart('v'), out var version) ||
+                    version.Build < 0 || version.Revision >= 0 || version > current ||
+                    item.GetProperty("draft").GetBoolean() || item.GetProperty("prerelease").GetBoolean()) continue;
+                entries.Add(new UpdateEntry(version, version.ToString(3), ReadReleaseNotes(item)));
+            }
+            if (data.RootElement.GetArrayLength() < pageSize) return entries;
+        }
+    }
+
+    private static string ReadReleaseNotes(JsonElement release) =>
+        release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "";
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile", "IL3000",
         Justification = "An empty assembly location identifies the single-file deployment.")]
@@ -69,6 +93,7 @@ internal sealed record AppUpdate(Version Version, Uri DownloadUrl, long Size, st
             var file = FileVersionInfo.GetVersionInfo(staged);
             if (new Version(file.FileMajorPart, file.FileMinorPart, file.FileBuildPart) != Version)
                 throw new InvalidDataException("配布ファイルのバージョンが一致しません。");
+            UpdateHistory.SaveNotes(Version, Notes);
             StartUpdater(target, staged);
         }
         catch

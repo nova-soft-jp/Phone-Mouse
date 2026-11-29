@@ -30,6 +30,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool notifyDisconnect = true;
     private bool notifyError = true;
     private AppUpdate? availableUpdate;
+    private readonly Version runningVersion = new(AppUpdate.CurrentVersion.ToString(3));
+    private readonly Dictionary<Version, UpdateEntry> updateEntries = UpdateHistory.Bundled.ToDictionary(entry => entry.Version);
     private bool updateInProgress;
     private Task? updatePreparation;
     private readonly CancellationTokenSource updateCancellation = new();
@@ -59,6 +61,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
+        var savedNotes = UpdateHistory.ReadNotes(runningVersion);
+        if (!string.IsNullOrWhiteSpace(savedNotes))
+            updateEntries.TryAdd(runningVersion, new(runningVersion, runningVersion.ToString(3), savedNotes));
+        RefreshUpdateHistory();
+        if (UpdateHistory.RecordLaunch(runningVersion))
+            ShowUpdateHistory($"バージョン {runningVersion.ToString(3)} に更新しました");
+        _ = LoadPublishedHistoryAsync();
         try { CreateTray(); await server.StartAsync(); }
         catch (Exception ex) { OnServerUpdated(new(server.Current.Url, server.Current.Qr, false, $"サーバーを開始できませんでした: {ex.Message}", true)); }
         try
@@ -72,6 +81,42 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             Trace.TraceWarning("Phone-Mouse update check: {0}", ex);
         }
+    }
+
+    private async Task LoadPublishedHistoryAsync()
+    {
+        try
+        {
+            var entries = await AppUpdate.GetPublishedHistoryAsync(runningVersion, updateCancellation.Token);
+            if (exiting) return;
+            foreach (var entry in entries)
+                updateEntries.TryAdd(entry.Version, entry);
+            RefreshUpdateHistory();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Phone-Mouse published update history: {0}", ex);
+        }
+    }
+
+    private void RefreshUpdateHistory() =>
+        UpdateHistoryItems.ItemsSource = updateEntries.Values.Where(entry => entry.Version <= runningVersion)
+            .OrderByDescending(entry => entry.Version).ToArray();
+
+    private void ShowUpdateHistory(string? heading = null, string? notes = null)
+    {
+        ShowView("updates");
+        UpdateHistoryHeading.Text = heading ?? "";
+        UpdateHistoryPreview.Text = notes ?? "";
+        UpdateHistoryPreview.Visibility = string.IsNullOrWhiteSpace(notes) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateHistoryBanner.Visibility = heading is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void PreviewUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (availableUpdate is { } update)
+            ShowUpdateHistory($"バージョン {update.Version.ToString(3)} の更新内容",
+                string.IsNullOrWhiteSpace(update.Notes) ? "このリリースには更新内容の記載がありません。" : update.Notes);
     }
 
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
@@ -238,10 +283,17 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             }
             return;
         }
+        if (key == "updates") ShowUpdateHistory();
+        else ShowView(key);
+    }
+
+    private void ShowView(string key)
+    {
         HomeView.Visibility = key == "home" ? Visibility.Visible : Visibility.Collapsed;
-        DetailView.Visibility = key is not ("home" or "settings") ? Visibility.Visible : Visibility.Collapsed;
+        HistoryView.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
+        DetailView.Visibility = key is not ("home" or "settings" or "updates") ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        if (key is not ("home" or "settings")) (DetailTitle.Text, DetailText.Text) = key switch
+        if (key is not ("home" or "settings" or "updates")) (DetailTitle.Text, DetailText.Text) = key switch
         {
             "guide" => ("接続ガイド", "1. PCとスマートフォンを同じWi-Fiに接続します。\n\n2. スマートフォンのカメラでホーム画面のQRコードを読み取り、表示されたURLを開きます。\n\n3. 接続中の表示になれば準備完了です。\n\n接続できない場合は、PCとスマートフォンが同じネットワークにいるか、WindowsのファイアウォールでPhone-Mouseが許可されているか確認してください。QRコードを更新すると古いリンクは使えなくなります。"),
             "controls" => ("スマートフォンでの操作", "1本指でなぞる：カーソル移動\n\n1本指でタップ：左クリック（すばやく2回でダブルクリック）\n\n2本指でタップ：右クリック\n\n2本指で上下に動かす：スクロール\n\n押したまま動かす：ドラッグ\n\n左右スワイプ：前／次のページ\n\n上部の入力欄：PCへ文字を送信"),
