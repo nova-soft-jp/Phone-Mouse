@@ -338,7 +338,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         AppTitleBar.ApplicationTheme = dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
         SetBrush("AppBackground", dark ? "#101318" : "#FFFFFF");
         SetBrush("SidebarBackground", dark ? "#151A21" : "#FFFFFF");
-        SetBrush("PanelBackground", dark ? "#171D25" : "#FFFFFF");
+        SetBrush("PanelBackground", dark ? "#171D25" : "#F3F5F8");
         SetBrush("ChangedSettingBackground", dark ? "#293240" : "#E3EAF5");
         SetBrush("PanelBorder", dark ? "#2B3440" : "#D5DCE5");
         SetBrush("MainText", dark ? "#E9EDF4" : "#202833");
