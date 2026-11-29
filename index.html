@@ -339,6 +339,7 @@
     <button type="button" class="key-btn" id="enterBtn">Enter ↵</button>
     <button type="button" class="key-btn" id="lockBtn">PCをロック</button>
     <button type="button" class="key-btn" id="displayOffBtn">画面を消灯</button>
+    <button type="button" class="key-btn" id="findCursorBtn" hidden>カーソルを見つける</button>
     <button type="button" class="key-btn" id="photoBtn" hidden>写真を送る</button>
   </div>
 
@@ -540,6 +541,7 @@
         return;
       }
       if (msg.type === "init_settings" && msg.settings) {
+        document.getElementById("findCursorBtn").hidden = msg.features?.find_cursor !== true;
         document.getElementById("photoBtn").hidden = msg.features?.photo_upload !== true;
         const shared = msg.settings.sensitivity ?? 1.3;
         savedSensitivityX = msg.settings.sensitivity_x ?? null;
@@ -975,6 +977,7 @@
     if (window.confirm("PCをロックしますか？")) sendNow({ type: "lock_pc" });
   };
   document.getElementById("displayOffBtn").onclick = () => sendNow({ type: "display_off" });
+  document.getElementById("findCursorBtn").onclick = () => sendNow({ type: "find_cursor" });
 
   const photoDialog = document.getElementById("photoDialog");
   const photoFiles = document.getElementById("photoFiles");

@@ -46,6 +46,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private int signalBars;
     private readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse", "settings.json");
     public event Action<ServerUpdate>? Updated;
+    public event Action? CursorLocateRequested;
     public ServerUpdate Current => new(url, MakeQr(url), active?.State == WebSocketState.Open, SignalBars: signalBars, PhonePageOpened: phonePageOpened);
 
     public async Task StartAsync()
@@ -156,7 +157,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
             {
                 type = "init_settings",
                 settings = CaptureSettings(),
-                features = new { photo_upload = true }
+                features = new { find_cursor = true, photo_upload = true }
             }, ctx.RequestAborted);
             var buffer = new byte[8192];
             while (socket.State == WebSocketState.Open)
@@ -243,6 +244,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
             case "select_all": PressControlShortcut(0x41); break;
             case "lock_pc": LockWorkStation(); break;
             case "display_off": TurnDisplayOff(); break;
+            case "find_cursor": CursorLocateRequested?.Invoke(); break;
             case "copy": PressControlShortcut(0x43); break;
             case "type_text": var text=GetString(m,"text"); if(text.Length>0) System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { System.Windows.Clipboard.SetText(text); PressControlShortcut(0x56); }); break;
             case "preview_settings": ApplySettings(m); break;

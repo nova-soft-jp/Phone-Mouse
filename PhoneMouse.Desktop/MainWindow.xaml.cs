@@ -17,6 +17,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly PhoneMouseServer server = new();
     private NotifyIcon? tray;
+    private CursorMarker? cursorMarker;
     private bool exiting;
     private bool connected;
     private bool menuOpen;
@@ -52,6 +53,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closing += OnClosing;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         server.Updated += OnServerUpdated;
+        server.CursorLocateRequested += OnCursorLocateRequested;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -121,6 +123,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Hide();
             if (tray is not null) tray.Visible = false;
             server.Updated -= OnServerUpdated;
+            server.CursorLocateRequested -= OnCursorLocateRequested;
+            cursorMarker?.Close();
             var shutdown = Task.Run(async () => await server.DisposeAsync());
             await Task.WhenAll(shutdown, updatePreparation ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(3));
         }
@@ -133,6 +137,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             System.Windows.Application.Current.Shutdown();
         }
     }
+
+    private void OnCursorLocateRequested() => Dispatcher.BeginInvoke(() =>
+    {
+        if (!exiting) (cursorMarker ??= new CursorMarker()).ShowAtCursor();
+    });
 
     private void OnServerUpdated(ServerUpdate update)
     {
