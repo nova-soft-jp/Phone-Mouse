@@ -7,6 +7,7 @@
             <SolidColorBrush x:Key="AppBackground" Color="#101318" />
             <SolidColorBrush x:Key="SidebarBackground" Color="#151A21" />
             <SolidColorBrush x:Key="PanelBackground" Color="#171D25" />
+            <SolidColorBrush x:Key="ChangedSettingBackground" Color="#293240" />
             <SolidColorBrush x:Key="PanelBorder" Color="#2B3440" />
             <SolidColorBrush x:Key="MainText" Color="#E9EDF4" />
             <SolidColorBrush x:Key="SecondaryText" Color="#AAB4C2" />
@@ -16,6 +17,11 @@
             <SolidColorBrush x:Key="AccentSurface" Color="#C98BE3" />
             <SolidColorBrush x:Key="AccentHoverSurface" Color="#D6A5EA" />
             <SolidColorBrush x:Key="AccentText" Color="#1D1522" />
+            <Style x:Key="SettingCheckRow" TargetType="Border">
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="Padding" Value="6,4"/>
+                <Setter Property="CornerRadius" Value="6"/>
+            </Style>
             <Style x:Key="FlatActionButton" TargetType="Button">
                 <Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0"/>
                 <Setter Property="Foreground" Value="{DynamicResource ButtonText}"/><Setter Property="Background" Value="{DynamicResource ButtonSurface}"/>

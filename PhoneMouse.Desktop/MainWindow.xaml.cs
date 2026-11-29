@@ -23,6 +23,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool menuOpen;
     private bool darkTheme = true;
     private bool loadingStartupOption;
+    private System.Windows.Controls.Border? lastChangedSetting;
     // XAML initialization fires Checked events for initially checked boxes.
     // Keep preference persistence disabled until InitializeComponent finishes.
     private bool loadingNotificationPreferences = true;
@@ -338,6 +339,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SetBrush("AppBackground", dark ? "#101318" : "#FFFFFF");
         SetBrush("SidebarBackground", dark ? "#151A21" : "#FFFFFF");
         SetBrush("PanelBackground", dark ? "#171D25" : "#FFFFFF");
+        SetBrush("ChangedSettingBackground", dark ? "#293240" : "#E3EAF5");
         SetBrush("PanelBorder", dark ? "#2B3440" : "#D5DCE5");
         SetBrush("MainText", dark ? "#E9EDF4" : "#202833");
         SetBrush("SecondaryText", dark ? "#AAB4C2" : "#586575");
@@ -382,6 +384,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 key.DeleteValue(RunValueName, false);
                 AutoStartStatus.Text = "PC起動時の自動起動はオフです。";
             }
+            HighlightChangedSetting(sender);
         }
         catch (Exception ex)
         {
@@ -413,6 +416,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         notifyConnection = NotifyConnectionCheck.IsChecked == true;
         notifyDisconnect = NotifyDisconnectCheck.IsChecked == true;
         notifyError = NotifyErrorCheck.IsChecked == true;
+        HighlightChangedSetting(sender);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(NotificationPreferencesPath)!);
@@ -423,6 +427,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             if (notifyError) tray?.ShowBalloonTip(2500, "Phone-Mouse", $"通知設定を保存できませんでした: {ex.Message}", ToolTipIcon.Error);
         }
+    }
+
+    private void HighlightChangedSetting(object sender)
+    {
+        if (sender is not System.Windows.Controls.CheckBox { Parent: System.Windows.Controls.Border row }) return;
+        lastChangedSetting?.ClearValue(System.Windows.Controls.Border.BackgroundProperty);
+        row.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "ChangedSettingBackground");
+        lastChangedSetting = row;
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
