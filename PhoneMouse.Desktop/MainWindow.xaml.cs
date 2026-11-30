@@ -39,6 +39,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private AppUpdate? availableUpdate;
     private readonly Version runningVersion = new(AppUpdate.CurrentVersion.ToString(3));
     private readonly Dictionary<Version, UpdateEntry> updateEntries = UpdateHistory.Bundled.ToDictionary(entry => entry.Version);
+    private readonly List<ConnectionHistoryEntry> connectionHistory = ConnectionHistoryStore.Load();
+    private bool? lastHistoryConnectionState;
     private readonly HashSet<Version> seenUpdateVersions = [];
     private bool hasUnseenUpdate;
     private Version? unseenUpdateFromVersion;
@@ -52,6 +54,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         AppVersionText.Text = $"バージョン {AppUpdate.CurrentVersion.ToString(3)}";
         LoadThemePreference();
         ApplyTheme(darkTheme, false);
+        RefreshConnectionHistory();
         loadingNotificationPreferences = true;
         LoadNotificationPreferences();
         NotifyConnectionCheck.IsChecked = notifyConnection;
@@ -239,6 +242,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             if (exiting) return;
             UpdateConnectionActionsVisibility(update.Connected);
+            RecordConnectionTransition(update);
             UrlText.Text = update.Url;
             AddressText.Text = Uri.TryCreate(update.Url, UriKind.Absolute, out var addressUri)
                 ? addressUri.Authority
@@ -286,6 +290,75 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (update.Notice is not null && ShouldShowNotice(update))
                 notifications.Show(update.IsError ? "Phone-Mouse - エラー" : "Phone-Mouse", update.Notice);
         });
+    }
+
+    private void RecordConnectionTransition(ServerUpdate update)
+    {
+        if (lastHistoryConnectionState is null)
+        {
+            lastHistoryConnectionState = update.Connected;
+            return;
+        }
+
+        if (lastHistoryConnectionState == update.Connected)
+        {
+            // A closed phone tab first enters the reconnect grace period, then expires later.
+            // Record the final expiry even though the active socket was already closed.
+            if (!update.Connected && update.IsDisconnectNotice && !string.IsNullOrWhiteSpace(update.Notice))
+            {
+                ConnectionHistoryStore.Append(connectionHistory, new(DateTimeOffset.Now, "切断", update.Notice));
+                RefreshConnectionHistory();
+            }
+            return;
+        }
+        lastHistoryConnectionState = update.Connected;
+
+        var isConnected = update.Connected;
+        var eventName = isConnected ? "接続" : update.IsError ? "エラー" : update.ConnectionReason is not null ? "一時中断" : "切断";
+        var reason = isConnected
+            ? update.Notice ?? "スマホが接続しました。"
+            : update.ConnectionReason ?? update.Notice ?? (update.IsError ? "接続中にエラーが発生しました。" : "スマホとの接続が終了しました。");
+        ConnectionHistoryStore.Append(connectionHistory, new(DateTimeOffset.Now, eventName, reason));
+        RefreshConnectionHistory();
+    }
+
+    private void RefreshConnectionHistory()
+    {
+        if (ConnectionHistoryPreview is null) return;
+        var latest = connectionHistory.FirstOrDefault();
+        ConnectionHistoryPreview.Text = latest is null
+            ? "接続履歴はまだありません。接続すると、時刻と切断理由がここに表示されます。"
+            : $"{latest.TimeLabel}　{latest.Event}\n{latest.Reason}";
+        ConnectionHistoryItems.ItemsSource = null;
+        ConnectionHistoryItems.ItemsSource = connectionHistory.ToList();
+    }
+
+    private void OpenConnectionHistory_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshConnectionHistory();
+        ConnectionHistoryOverlay.Visibility = Visibility.Visible;
+        AnimateConnectionHistory(open: true);
+    }
+
+    private void CloseConnectionHistory_Click(object sender, RoutedEventArgs e) => AnimateConnectionHistory(open: false);
+
+    private void AnimateConnectionHistory(bool open)
+    {
+        var duration = TimeSpan.FromMilliseconds(380);
+        var easing = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+        var opacity = new DoubleAnimation(open ? 0 : 1, open ? 1 : 0, duration) { EasingFunction = easing };
+        var scaleX = new DoubleAnimation(open ? 0.78 : 1, open ? 1 : 0.78, duration) { EasingFunction = easing };
+        var scaleY = new DoubleAnimation(open ? 0.78 : 1, open ? 1 : 0.78, duration) { EasingFunction = easing };
+        if (!open)
+            opacity.Completed += (_, _) =>
+            {
+                ConnectionHistoryOverlay.Visibility = Visibility.Collapsed;
+                ConnectionHistoryOverlay.Opacity = 0;
+                ConnectionHistoryScale.ScaleX = ConnectionHistoryScale.ScaleY = 0.78;
+            };
+        ConnectionHistoryOverlay.BeginAnimation(OpacityProperty, opacity);
+        ConnectionHistoryScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        ConnectionHistoryScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
     }
 
     private void UpdateConnectionActionsVisibility(bool isConnected)

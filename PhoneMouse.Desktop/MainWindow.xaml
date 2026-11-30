@@ -38,6 +38,20 @@
                     <TextBlock Text="3　表示されたページを開いて操作開始" Margin="0,4" Foreground="{DynamicResource SecondaryText}"/>
                   </StackPanel>
                 </Border>
+                <Border x:Name="ConnectionHistoryCard" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,14,0,0" MinHeight="132">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0">
+                      <Button DockPanel.Dock="Right" Click="OpenConnectionHistory_Click" Width="30" Height="28" Padding="0"
+                              Style="{StaticResource FlatActionButton}" ToolTip="接続履歴を全体表示" AutomationProperties.Name="接続履歴を全体表示">
+                        <Path Data="M 3,10 L 3,3 L 10,3 M 4,9 L 10,3 M 7,3 L 10,3 L 10,6" Stroke="{DynamicResource MainText}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="14" Height="14"/>
+                      </Button>
+                      <TextBlock Text="接続履歴" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ConnectionHistoryPreview" Grid.Row="1" Text="接続履歴はまだありません。接続すると、時刻と切断理由がここに表示されます。"
+                               Margin="0,12,0,0" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
               </StackPanel>
               <Border Grid.Column="1" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="14" Padding="18" VerticalAlignment="Center">
                 <StackPanel HorizontalAlignment="Center">
@@ -203,6 +217,41 @@
             </StackPanel>
           </Grid>
         </ScrollViewer>
+        <Border x:Name="ConnectionHistoryOverlay" Visibility="Collapsed" Opacity="0" Margin="24" Padding="24"
+                Background="{DynamicResource AppBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="18"
+                Panel.ZIndex="4" RenderTransformOrigin="0.22,0.55">
+          <Border.RenderTransform><ScaleTransform x:Name="ConnectionHistoryScale" ScaleX="0.78" ScaleY="0.78"/></Border.RenderTransform>
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,18">
+              <Button DockPanel.Dock="Right" Content="閉じる" Click="CloseConnectionHistory_Click" Style="{StaticResource FlatActionButton}"/>
+              <StackPanel>
+                <TextBlock Text="接続履歴" FontSize="26" FontWeight="SemiBold"/>
+                <TextBlock Text="接続した時刻と、接続が終了した理由を新しい順に表示します。" FontSize="13" Foreground="{DynamicResource SecondaryText}" Margin="0,5,0,0"/>
+              </StackPanel>
+            </DockPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+              <ItemsControl x:Name="ConnectionHistoryItems">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Ellipse x:Name="HistoryEventDot" Width="9" Height="9" Margin="0,6,12,0">
+                          <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Fill" Value="#37CD7D"/><Style.Triggers><DataTrigger Binding="{Binding Event}" Value="一時中断"><Setter Property="Fill" Value="#F0A252"/></DataTrigger><DataTrigger Binding="{Binding Event}" Value="切断"><Setter Property="Fill" Value="#F05252"/></DataTrigger><DataTrigger Binding="{Binding Event}" Value="エラー"><Setter Property="Fill" Value="#F05252"/></DataTrigger></Style.Triggers></Style></Ellipse.Style>
+                        </Ellipse>
+                        <StackPanel Grid.Column="1">
+                          <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding TimeLabel}" Foreground="{DynamicResource SecondaryText}"/><TextBlock Text="{Binding Event}" FontSize="15" FontWeight="SemiBold"/></DockPanel>
+                          <TextBlock Text="{Binding Reason}" FontSize="13" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Border>
         <Border x:Name="MenuScrim" Background="#88000000" Visibility="Collapsed" Opacity="0" MouseDown="MenuScrim_MouseDown" Panel.ZIndex="5"/>
         <Border x:Name="NavigationDrawer" Width="270" HorizontalAlignment="Left" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,1,0" Panel.ZIndex="6" RenderTransformOrigin="0,0.5">
           <Border.RenderTransform><TranslateTransform X="-280"/></Border.RenderTransform>

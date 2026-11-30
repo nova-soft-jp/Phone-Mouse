@@ -19,7 +19,7 @@ using QRCoder;
 
 namespace PhoneMouse.Desktop;
 
-public sealed record ServerUpdate(string Url, byte[] Qr, bool Connected, string? Notice = null, bool IsError = false, int SignalBars = -1, bool PhonePageOpened = false, bool IsConnectionNotice = false, bool IsDisconnectNotice = false);
+public sealed record ServerUpdate(string Url, byte[] Qr, bool Connected, string? Notice = null, bool IsError = false, int SignalBars = -1, bool PhonePageOpened = false, bool IsConnectionNotice = false, bool IsDisconnectNotice = false, string? ConnectionReason = null);
 
 public sealed class PhoneMouseServer : IAsyncDisposable
 {
@@ -202,7 +202,10 @@ public sealed class PhoneMouseServer : IAsyncDisposable
                 {
                     // Mobile browsers can pause or close the socket when sent to the background.
                     // Keep this as a one-day grace session and avoid repeated balloon notifications.
-                    Publish();
+                    var reason = code == 1000
+                        ? "スマホ側でページが閉じられたか、接続が終了しました。再接続できるよう24時間は待機します。"
+                        : "スマホとの通信が中断されました（端末のスリープやWi-Fi切替など）。再接続できるよう24時間は待機します。";
+                    Publish(null, false, connectionReason: reason);
                     lock (gate)
                     {
                         if (!stopping && active is null)
@@ -376,7 +379,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
         return octets[0] != 0 && !(octets[0] == 169 && octets[1] == 254);
     }
     private static byte[] MakeQr(string value){if(string.IsNullOrEmpty(value))return [];using var qr=new QRCodeGenerator().CreateQrCode(value,QRCodeGenerator.ECCLevel.Q);return new PngByteQRCode(qr).GetGraphic(8);}
-    private void Publish(string? notice=null,bool? connected=null,bool error=false,bool connectionNotice=false,bool disconnectNotice=false)=>Updated?.Invoke(new(url,MakeQr(url),connected??(active?.State==WebSocketState.Open),notice,error,signalBars,phonePageOpened,connectionNotice,disconnectNotice));
+    private void Publish(string? notice=null,bool? connected=null,bool error=false,bool connectionNotice=false,bool disconnectNotice=false,string? connectionReason=null)=>Updated?.Invoke(new(url,MakeQr(url),connected??(active?.State==WebSocketState.Open),notice,error,signalBars,phonePageOpened,connectionNotice,disconnectNotice,connectionReason));
     private void LoadSettings(){try{if(!File.Exists(settingsPath))return;using var document=JsonDocument.Parse(File.ReadAllText(settingsPath));ApplySettings(document.RootElement);}catch{}}
     private void SaveSettings(){try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);File.WriteAllText(settingsPath,JsonSerializer.Serialize(CaptureSettings(),new JsonSerializerOptions{WriteIndented=true}));}catch{}}
     public async ValueTask DisposeAsync()
