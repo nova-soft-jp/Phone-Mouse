@@ -2,12 +2,14 @@ using System.IO;
 
 namespace PhoneMouse.Desktop;
 
-internal sealed record UpdateEntry(Version Version, string Title, string Notes);
+internal sealed record UpdateEntry(Version Version, string Title, string Notes, bool IsNew = false);
 
 internal static class UpdateHistory
 {
     private static string DirectoryPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse");
+    private static string PendingUpdatePath => Path.Combine(DirectoryPath, "pending-update-version.txt");
+    private static string SeenVersionsPath => Path.Combine(DirectoryPath, "seen-update-versions.txt");
 
     internal static IReadOnlyList<UpdateEntry> Bundled { get; } =
     [
@@ -25,6 +27,7 @@ internal static class UpdateHistory
     internal static bool RecordLaunch(Version current)
     {
         var path = Path.Combine(DirectoryPath, "last-started-version.txt");
+        Version? previousVersion = null;
         var updating = string.Equals(Environment.GetEnvironmentVariable("PHONEMOUSE_UPDATE_TARGET"),
             Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
         try
@@ -33,8 +36,11 @@ internal static class UpdateHistory
             {
                 if (current <= previous) return false;
                 updating = true;
+                previousVersion = previous;
             }
             Directory.CreateDirectory(DirectoryPath);
+            if (updating)
+                File.WriteAllText(PendingUpdatePath, (previousVersion ?? new Version(0, 0, 0)).ToString(3));
             File.WriteAllText(path, current.ToString(3));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -42,6 +48,60 @@ internal static class UpdateHistory
             System.Diagnostics.Trace.TraceWarning("Phone-Mouse update history: {0}", ex);
         }
         return updating;
+    }
+
+    internal static bool HasPendingUpdate()
+    {
+        try { return File.Exists(PendingUpdatePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static Version? ReadPendingUpdateFrom()
+    {
+        try { return Version.TryParse(File.ReadAllText(PendingUpdatePath), out var version) ? version : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal static void MarkUpdateSeen()
+    {
+        try
+        {
+            if (File.Exists(PendingUpdatePath)) File.Delete(PendingUpdatePath);
+            if (File.Exists(SeenVersionsPath)) File.Delete(SeenVersionsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Phone-Mouse update badge: {0}", ex);
+        }
+    }
+
+    internal static HashSet<Version> ReadSeenVersions()
+    {
+        try
+        {
+            return File.Exists(SeenVersionsPath)
+                ? File.ReadAllLines(SeenVersionsPath).Select(line => Version.TryParse(line, out var version) ? version : null)
+                    .Where(version => version is not null).Select(version => version!).ToHashSet()
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Phone-Mouse seen updates: {0}", ex);
+            return [];
+        }
+    }
+
+    internal static void MarkVersionSeen(Version version, IEnumerable<Version> seenVersions)
+    {
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            File.WriteAllLines(SeenVersionsPath, seenVersions.Append(version).Distinct().Select(item => item.ToString()));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Phone-Mouse seen update: {0}", ex);
+        }
     }
 
     internal static void SaveNotes(Version version, string notes)

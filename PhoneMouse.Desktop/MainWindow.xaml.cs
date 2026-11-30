@@ -35,6 +35,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private AppUpdate? availableUpdate;
     private readonly Version runningVersion = new(AppUpdate.CurrentVersion.ToString(3));
     private readonly Dictionary<Version, UpdateEntry> updateEntries = UpdateHistory.Bundled.ToDictionary(entry => entry.Version);
+    private readonly HashSet<Version> seenUpdateVersions = [];
+    private bool hasUnseenUpdate;
+    private Version? unseenUpdateFromVersion;
     private bool updateInProgress;
     private Task? updatePreparation;
     private readonly CancellationTokenSource updateCancellation = new();
@@ -67,9 +70,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var savedNotes = UpdateHistory.ReadNotes(runningVersion);
         if (!string.IsNullOrWhiteSpace(savedNotes))
             updateEntries.TryAdd(runningVersion, new(runningVersion, runningVersion.ToString(3), savedNotes));
+        UpdateHistory.RecordLaunch(runningVersion);
+        hasUnseenUpdate = UpdateHistory.HasPendingUpdate();
+        unseenUpdateFromVersion = UpdateHistory.ReadPendingUpdateFrom();
+        seenUpdateVersions.UnionWith(UpdateHistory.ReadSeenVersions());
+        UpdateNewBadge.Visibility = hasUnseenUpdate ? Visibility.Visible : Visibility.Collapsed;
+        MenuUpdateDot.Visibility = hasUnseenUpdate ? Visibility.Visible : Visibility.Collapsed;
         RefreshUpdateHistory();
-        if (UpdateHistory.RecordLaunch(runningVersion))
-            ShowUpdateHistory($"バージョン {runningVersion.ToString(3)} に更新しました");
         _ = LoadPublishedHistoryAsync();
         try { CreateTray(); await server.StartAsync(); }
         catch (Exception ex) { OnServerUpdated(new(server.Current.Url, server.Current.Qr, false, $"サーバーを開始できませんでした: {ex.Message}", true)); }
@@ -104,7 +111,25 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void RefreshUpdateHistory() =>
         UpdateHistoryItems.ItemsSource = updateEntries.Values.Where(entry => entry.Version <= runningVersion)
-            .OrderByDescending(entry => entry.Version).ToArray();
+            .OrderByDescending(entry => entry.Version)
+            .Select(entry => entry with
+            {
+                IsNew = hasUnseenUpdate && (unseenUpdateFromVersion is { } from
+                    ? entry.Version > from && !seenUpdateVersions.Contains(entry.Version)
+                    : entry.Version == runningVersion && !seenUpdateVersions.Contains(entry.Version))
+            }).ToArray();
+
+    private void UpdateHistoryItem_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: UpdateEntry entry } || !entry.IsNew) return;
+        seenUpdateVersions.Add(entry.Version);
+        UpdateHistory.MarkVersionSeen(entry.Version, seenUpdateVersions);
+        RefreshUpdateHistory();
+        if (unseenUpdateFromVersion is { } from && !updateEntries.Values.Any(item =>
+                item.Version > from && item.Version <= runningVersion && !seenUpdateVersions.Contains(item.Version)))
+            ClearUpdateAnnouncement();
+        e.Handled = true;
+    }
 
     private void ShowUpdateHistory(string? heading = null, string? notes = null)
     {
@@ -386,6 +411,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ShowView(string key)
     {
+        if (key == "home" && hasUnseenUpdate)
+            ClearUpdateAnnouncement();
         HomeView.Visibility = key == "home" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
         DetailView.Visibility = key is not ("home" or "settings" or "updates") ? Visibility.Visible : Visibility.Collapsed;
@@ -398,6 +425,29 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _ => ("接続できないとき", "・PCとスマートフォンが同じWi-Fiに接続されているか確認してください。\n\n・QRコードを更新した場合は、新しいQRコードを読み取ってください。\n\n・スマートフォン側で前の接続タブを閉じてから、もう一度QRコードを読み取ってください。\n\n・Windowsのファイアウォールが通信を止めていないか確認してください。")
         };
         SetMenuOpen(false);
+    }
+
+    private void ClearUpdateAnnouncement()
+    {
+        hasUnseenUpdate = false;
+        unseenUpdateFromVersion = null;
+        UpdateHistory.MarkUpdateSeen();
+        FadeOutUpdateIndicator(MenuUpdateDot);
+        FadeOutUpdateIndicator(UpdateNewBadge);
+        RefreshUpdateHistory();
+    }
+
+    private static void FadeOutUpdateIndicator(UIElement element)
+    {
+        if (element.Visibility != Visibility.Visible) return;
+        var animation = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(450));
+        animation.Completed += (_, _) =>
+        {
+            element.Visibility = Visibility.Collapsed;
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = 1;
+        };
+        element.BeginAnimation(UIElement.OpacityProperty, animation);
     }
 
     private void MenuToggle_Click(object sender, RoutedEventArgs e) => SetMenuOpen(!menuOpen);
