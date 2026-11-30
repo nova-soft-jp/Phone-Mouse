@@ -17,6 +17,7 @@ namespace PhoneMouse.Desktop;
 public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly PhoneMouseServer server = new();
+    private readonly DesktopNotifications notifications = new();
     private NotifyIcon? tray;
     private readonly System.Windows.Threading.DispatcherTimer trayAppearanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private (bool Connected, bool White)? trayAppearance;
@@ -282,8 +283,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 UpdateTrayIcon();
                 tray.Text = update.Connected ? "Phone-Mouse - 接続中" : "Phone-Mouse - 未接続";
             }
-            if (update.Notice is not null && tray is not null && ShouldShowNotice(update))
-                tray.ShowBalloonTip(3000, update.IsError ? "Phone-Mouse - エラー" : "Phone-Mouse", update.Notice, update.IsError ? ToolTipIcon.Error : ToolTipIcon.Info);
+            if (update.Notice is not null && ShouldShowNotice(update))
+                notifications.Show(update.IsError ? "Phone-Mouse - エラー" : "Phone-Mouse", update.Notice);
         });
     }
 
@@ -364,8 +365,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         catch (Exception ex)
         {
             Trace.TraceWarning("Phone-Mouse disconnect: {0}", ex);
-            if (notifyError && tray is not null)
-                tray.ShowBalloonTip(3000, "Phone-Mouse - エラー", $"切断できませんでした: {ex.Message}", ToolTipIcon.Error);
+            if (notifyError)
+                notifications.Show("Phone-Mouse - エラー", $"切断できませんでした: {ex.Message}");
         }
         finally { if (!exiting) DisconnectButton.IsEnabled = true; }
     }
@@ -439,7 +440,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private static extern bool DestroyIcon(nint handle);
 
     private async void RefreshQr_Click(object sender, RoutedEventArgs e) => await server.RefreshAsync();
-    private void CopyUrl_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(UrlText.Text)) { System.Windows.Clipboard.SetText(UrlText.Text); if (tray is not null) tray.ShowBalloonTip(1800, "Phone-Mouse", "URLをコピーしました", ToolTipIcon.Info); } }
+    private void CopyUrl_Click(object sender, RoutedEventArgs e) { if (!string.IsNullOrWhiteSpace(UrlText.Text)) { System.Windows.Clipboard.SetText(UrlText.Text); notifications.Show("Phone-Mouse", "URLをコピーしました"); } }
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button b) return;
@@ -453,7 +454,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             }
             catch (Exception ex)
             {
-                if (notifyError) tray?.ShowBalloonTip(3000, "Phone-Mouse", $"報告フォームを開けませんでした: {ex.Message}", ToolTipIcon.Error);
+                if (notifyError) notifications.Show("Phone-Mouse", $"報告フォームを開けませんでした: {ex.Message}");
             }
             return;
         }
@@ -613,7 +614,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
         catch (Exception ex)
         {
-            if (notifyError) tray?.ShowBalloonTip(2500, "Phone-Mouse", $"通知設定を保存できませんでした: {ex.Message}", ToolTipIcon.Error);
+            if (notifyError) notifications.Show("Phone-Mouse", $"通知設定を保存できませんでした: {ex.Message}");
         }
     }
 
