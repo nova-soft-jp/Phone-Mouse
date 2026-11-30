@@ -56,7 +56,7 @@ PCアプリの左メニュー「更新内容」で変更履歴を確認できま
 - [公開状況（Deployments）を見る](https://github.com/nova-soft-jp/Phone-Mouse/deployments)
 - [リリース一覧を見る](https://github.com/nova-soft-jp/Phone-Mouse/releases)
 
-新版を配布するときは、`PhoneMouse.Desktop.csproj` の `Version` を上げ、その番号と一致するタグ（例 `v1.0.2`）で GitHub Releases に通常リリースを公開します。Windows x64 の自己完結型・単体ファイルとしてビルドし、`PhoneMouse.exe` をリリースに添付します。
+新版を配布するときは、`PhoneMouse.Desktop.csproj` の `Version` を上げ、その番号と一致するタグ（例 `v1.1.0`）で GitHub Releases に通常リリースを公開します。Windows x64 の自己完結型・単体ファイルとしてビルドし、`PhoneMouse.exe` をリリースに添付します。
 
 ## 不具合を報告する
 
