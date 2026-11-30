@@ -44,6 +44,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private bool acceleration = true;
     private bool invertScroll;
     private int signalBars = -1;
+    private volatile bool inputPaused;
     private readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneMouse", "settings.json");
     public event Action<ServerUpdate>? Updated;
     public event Action? CursorLocateRequested;
@@ -239,6 +240,7 @@ public sealed class PhoneMouseServer : IAsyncDisposable
     private void Process(JsonElement m)
     {
         var type = GetString(m, "type"); double num(string key, double fallback = 0) => m.TryGetProperty(key, out var v) && v.TryGetDouble(out var n) ? n : fallback;
+        if (inputPaused && type is not ("ping" or "quality" or "preview_settings" or "save_settings")) return;
         switch (type)
         {
             case "move": MoveCursor(num("dx"), num("dy")); break;
@@ -260,6 +262,12 @@ public sealed class PhoneMouseServer : IAsyncDisposable
                 if (bars != signalBars) { signalBars = bars; Publish(); }
                 break;
         }
+    }
+
+    public void SetInputPaused(bool paused)
+    {
+        inputPaused = paused;
+        if (paused) mouse_event(4, 0, 0, 0, 0);
     }
 
     private void MoveCursor(double dx, double dy)

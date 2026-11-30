@@ -20,6 +20,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private CursorMarker? cursorMarker;
     private bool exiting;
     private bool connected;
+    private bool inputPaused;
+    private bool connectionActionsVisible;
     private bool menuOpen;
     private bool darkTheme = true;
     private bool loadingStartupOption;
@@ -194,6 +196,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Dispatcher.BeginInvoke(() =>
         {
             if (exiting) return;
+            UpdateConnectionActionsVisibility(update.Connected);
             UrlText.Text = update.Url;
             AddressText.Text = Uri.TryCreate(update.Url, UriKind.Absolute, out var addressUri)
                 ? addressUri.Authority
@@ -243,6 +246,89 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (update.Notice is not null && tray is not null && ShouldShowNotice(update))
                 tray.ShowBalloonTip(3000, update.IsError ? "Phone-Mouse - エラー" : "Phone-Mouse", update.Notice, update.IsError ? ToolTipIcon.Error : ToolTipIcon.Info);
         });
+    }
+
+    private void UpdateConnectionActionsVisibility(bool isConnected)
+    {
+        if (connectionActionsVisible == isConnected) return;
+        connectionActionsVisible = isConnected;
+        var extraWidth = PauseInputButton.Width + PauseInputButton.Margin.Left
+            + DisconnectButton.Width + DisconnectButton.Margin.Left;
+        var shift = extraWidth / 2;
+        var duration = TimeSpan.FromMilliseconds(420);
+        var easing = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+
+        if (isConnected)
+        {
+            PauseInputButton.BeginAnimation(UIElement.OpacityProperty, null);
+            DisconnectButton.BeginAnimation(UIElement.OpacityProperty, null);
+            ConnectionStatusTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            PauseInputButton.Visibility = Visibility.Visible;
+            DisconnectButton.Visibility = Visibility.Visible;
+            PauseInputButton.Opacity = 0;
+            DisconnectButton.Opacity = 0;
+            ConnectionStatusTransform.X = shift;
+            ConnectionStatusRow.UpdateLayout();
+            ConnectionStatusTransform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(shift, 0, duration) { EasingFunction = easing });
+            PauseInputButton.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
+            DisconnectButton.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
+            return;
+        }
+
+        if (inputPaused)
+        {
+            inputPaused = false;
+            server.SetInputPaused(false);
+            PauseInputButton.Content = "一時停止";
+            PauseInputButton.ToolTip = "スマホからの操作を一時停止します";
+        }
+
+        var remainingFades = 2;
+        EventHandler finishFade = (_, _) =>
+        {
+            if (--remainingFades > 0) return;
+            PauseInputButton.BeginAnimation(UIElement.OpacityProperty, null);
+            DisconnectButton.BeginAnimation(UIElement.OpacityProperty, null);
+            ConnectionStatusTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            ConnectionStatusTransform.X = -shift;
+            PauseInputButton.Visibility = Visibility.Collapsed;
+            DisconnectButton.Visibility = Visibility.Collapsed;
+            PauseInputButton.Opacity = 0;
+            DisconnectButton.Opacity = 0;
+            ConnectionStatusRow.UpdateLayout();
+            ConnectionStatusTransform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(-shift, 0, duration) { EasingFunction = easing });
+        };
+        var pauseFade = new DoubleAnimation(PauseInputButton.Opacity, 0, duration) { EasingFunction = easing };
+        var disconnectFade = new DoubleAnimation(DisconnectButton.Opacity, 0, duration) { EasingFunction = easing };
+        pauseFade.Completed += finishFade;
+        disconnectFade.Completed += finishFade;
+        PauseInputButton.BeginAnimation(UIElement.OpacityProperty, pauseFade);
+        DisconnectButton.BeginAnimation(UIElement.OpacityProperty, disconnectFade);
+    }
+
+    private void PauseInput_Click(object sender, RoutedEventArgs e)
+    {
+        inputPaused = !inputPaused;
+        server.SetInputPaused(inputPaused);
+        PauseInputButton.Content = inputPaused ? "再開" : "一時停止";
+        PauseInputButton.ToolTip = inputPaused ? "スマホからの操作を再開します" : "スマホからの操作を一時停止します";
+    }
+
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
+    {
+        DisconnectButton.IsEnabled = false;
+        try { await server.RefreshAsync(); }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Phone-Mouse disconnect: {0}", ex);
+            if (notifyError && tray is not null)
+                tray.ShowBalloonTip(3000, "Phone-Mouse - エラー", $"切断できませんでした: {ex.Message}", ToolTipIcon.Error);
+        }
+        finally { if (!exiting) DisconnectButton.IsEnabled = true; }
     }
 
     private bool ShouldShowNotice(ServerUpdate update)
