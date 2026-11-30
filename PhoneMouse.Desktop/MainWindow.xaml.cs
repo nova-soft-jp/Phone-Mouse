@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -17,6 +18,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly PhoneMouseServer server = new();
     private NotifyIcon? tray;
+    private readonly System.Windows.Threading.DispatcherTimer trayAppearanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private (bool Connected, bool White)? trayAppearance;
     private CursorMarker? cursorMarker;
     private bool exiting;
     private bool connected;
@@ -178,8 +181,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         menu.Items.Add("設定", null, (_, _) => OpenSettingsFromTray());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("終了", null, OnTrayExit);
-        tray = new NotifyIcon { Icon = CreateStatusIcon(false), Text = "Phone-Mouse - 未接続", ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { Text = "Phone-Mouse - 未接続", ContextMenuStrip = menu };
+        UpdateTrayIcon();
+        tray.Visible = true;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) RestoreWindow(); };
+        trayAppearanceTimer.Tick += (_, _) => UpdateTrayIcon();
+        trayAppearanceTimer.Start();
     }
 
     private async void OnTrayExit(object? sender, EventArgs e) => await ExitAsync();
@@ -194,6 +201,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (exiting) return;
         exiting = true;
+        trayAppearanceTimer.Stop();
 
         // Keep the deadline armed until the process exits, including WPF teardown.
         shutdownDeadline = new System.Threading.Timer(
@@ -271,9 +279,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             StatusText.Foreground = MenuStatusText.Foreground = new SolidColorBrush(textColor);
             if (tray is not null)
             {
-                var oldIcon = tray.Icon;
-                tray.Icon = CreateStatusIcon(update.Connected);
-                oldIcon?.Dispose();
+                UpdateTrayIcon();
                 tray.Text = update.Connected ? "Phone-Mouse - 接続中" : "Phone-Mouse - 未接続";
             }
             if (update.Notice is not null && tray is not null && ShouldShowNotice(update))
@@ -372,17 +378,52 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         return true;
     }
 
-    private static Icon CreateStatusIcon(bool isConnected)
+    private void UpdateTrayIcon()
     {
-        using var iconStream = typeof(MainWindow).Assembly.GetManifestResourceStream("PhoneMouse.Desktop.assets.phone_mouse.png")
+        if (tray is null || exiting) return;
+        var appearance = (Connected: connected, White: UseWhiteTrayIcon(EstimateTrayBackground()));
+        if (trayAppearance == appearance) return;
+        var oldIcon = tray.Icon;
+        tray.Icon = CreateStatusIcon(appearance.Connected, appearance.White);
+        trayAppearance = appearance;
+        oldIcon?.Dispose();
+    }
+
+    private static System.Drawing.Color EstimateTrayBackground()
+    {
+        if (SystemInformation.HighContrast) return System.Drawing.SystemColors.Control;
+        const string personalize = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        if (Registry.GetValue(personalize, "SystemUsesLightTheme", 1) is not 0) return System.Drawing.Color.White;
+        if (Registry.GetValue(personalize, "ColorPrevalence", 0) is 1 && DwmGetColorizationColor(out var accent, out _) == 0)
+            return System.Drawing.Color.FromArgb(unchecked((int)(accent | 0xff000000u)));
+        return System.Drawing.Color.FromArgb(32, 32, 32);
+    }
+
+    private static bool UseWhiteTrayIcon(System.Drawing.Color background)
+    {
+        static double Linear(byte value)
+        {
+            double channel = value / 255.0;
+            return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+        }
+
+        double luminance = 0.2126 * Linear(background.R) + 0.7152 * Linear(background.G) + 0.0722 * Linear(background.B);
+        return 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05;
+    }
+
+    private static Icon CreateStatusIcon(bool isConnected, bool white)
+    {
+        string color = white ? "light" : "dark";
+        using var iconStream = typeof(MainWindow).Assembly.GetManifestResourceStream($"PhoneMouse.Desktop.assets.mouse-phone-tray-{color}.ico")
             ?? throw new InvalidOperationException("アプリアイコンを読み込めません。");
-        using var source = new Bitmap(iconStream);
-        using var bitmap = new Bitmap(source, 32, 32);
+        using var source = new Icon(iconStream, SystemInformation.SmallIconSize);
+        using var bitmap = source.ToBitmap();
         using (var graphics = Graphics.FromImage(bitmap))
         using (var dot = new System.Drawing.SolidBrush(isConnected ? System.Drawing.Color.LimeGreen : System.Drawing.Color.Red))
         using (var outline = new System.Drawing.Pen(System.Drawing.Color.White, 1.5f))
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.ScaleTransform(bitmap.Width / 32f, bitmap.Height / 32f);
             graphics.FillEllipse(dot, 20, 20, 11, 11);
             graphics.DrawEllipse(outline, 20, 20, 11, 11);
         }
@@ -391,7 +432,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         finally { DestroyIcon(handle); }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetColorizationColor(out uint color, [MarshalAs(UnmanagedType.Bool)] out bool opaqueBlend);
+
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(nint handle);
 
     private async void RefreshQr_Click(object sender, RoutedEventArgs e) => await server.RefreshAsync();
@@ -585,7 +629,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (exiting)
         {
-            tray?.Dispose();
+            if (tray is not null)
+            {
+                var icon = tray.Icon;
+                tray.Dispose();
+                icon?.Dispose();
+            }
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             return;
         }
