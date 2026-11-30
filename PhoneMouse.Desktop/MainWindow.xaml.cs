@@ -175,12 +175,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Phone-Mouseを表示", null, (_, _) => RestoreWindow());
+        menu.Items.Add("設定", null, (_, _) => OpenSettingsFromTray());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("終了", null, OnTrayExit);
         tray = new NotifyIcon { Icon = CreateStatusIcon(false), Text = "Phone-Mouse - 未接続", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) RestoreWindow(); };
     }
 
     private async void OnTrayExit(object? sender, EventArgs e) => await ExitAsync();
+
+    private void OpenSettingsFromTray()
+    {
+        RestoreWindow();
+        ShowView("settings");
+    }
 
     private async Task ExitAsync()
     {
