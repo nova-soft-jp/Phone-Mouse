@@ -147,6 +147,45 @@
     background: #30363d;
     border-color: #58a6ff;
   }
+  .key-strip.editing .key-btn {
+    cursor: grab;
+  }
+  .key-strip.editing .key-btn:not(.reordering) {
+    animation: key-wiggle 180ms ease-in-out infinite alternate;
+  }
+  .key-strip.editing .key-btn:nth-child(even) {
+    animation-direction: alternate-reverse;
+  }
+  @keyframes key-wiggle {
+    from { transform: rotate(-2deg); }
+    to { transform: rotate(2deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .key-strip.editing .key-btn { animation: none; }
+  }
+  .key-btn.reordering {
+    position: relative;
+    z-index: 1;
+    cursor: grabbing;
+    background: #30363d;
+    border-color: #58a6ff;
+  }
+  .key-btn[data-drop="before"] { box-shadow: -3px 0 #58a6ff; }
+  .key-btn[data-drop="after"] { box-shadow: 3px 0 #58a6ff; }
+  #keyReorderControls:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .key-reorder-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
   #pad {
     flex: 1;
     position: relative;
@@ -332,7 +371,7 @@
   </div>
   <div id="connectionAlert" class="connection-alert" role="status" aria-live="polite"></div>
 
-  <div class="key-strip" role="group" aria-label="PC操作ボタン">
+  <div class="key-strip" id="keyStrip" role="group" aria-label="PC操作ボタン">
     <button type="button" class="key-btn" id="selectAllBtn">全選択</button>
     <button type="button" class="key-btn" id="copyBtn">コピー</button>
     <button type="button" class="key-btn" id="backBtn">◀ 戻る</button>
@@ -346,6 +385,14 @@
     <button type="button" class="key-btn" id="displayOffBtn">画面を消灯</button>
     <button type="button" class="key-btn" id="findCursorBtn" hidden>カーソルを見つける</button>
     <button type="button" class="key-btn" id="photoBtn" hidden>写真を送る</button>
+  </div>
+  <div id="keyReorderControls" hidden>
+    <span>スワイプで移動・長押しで並べ替え</span>
+    <div class="key-reorder-actions">
+      <button type="button" class="btn" id="cancelKeyReorder">キャンセル</button>
+      <button type="button" class="btn" id="resetKeyReorder">リセット</button>
+      <button type="button" class="btn btn-primary" id="finishKeyReorder">完了</button>
+    </div>
   </div>
 
   <div id="pad">
@@ -1035,6 +1082,176 @@
       photoFiles.value = "";
       closePhotos.disabled = photoFiles.disabled = false;
     }
+  };
+
+  const keyStrip = document.getElementById("keyStrip");
+  const keyReorderControls = document.getElementById("keyReorderControls");
+  const keyLayoutStorage = "phoneMouse.keyOrder";
+  const defaultKeyOrder = Array.from(keyStrip.children);
+  let previousKeyOrder = null;
+  let keyGesture = null;
+
+  try {
+    const storedOrder = JSON.parse(localStorage.getItem(keyLayoutStorage));
+    if (Array.isArray(storedOrder)) {
+      const buttons = new Map(Array.from(keyStrip.children, button => [button.id, button]));
+      const ordered = [];
+      for (const id of storedOrder) {
+        if (buttons.has(id)) {
+          ordered.push(buttons.get(id));
+          buttons.delete(id);
+        }
+      }
+      keyStrip.append(...ordered, ...buttons.values());
+    }
+  } catch (_) { /* Keep the default order if browser storage is unavailable. */ }
+
+  function startKeyGesture(button, x, y, id, touch) {
+    if (!button || keyGesture) return;
+    const rect = button.getBoundingClientRect();
+    const editing = keyStrip.classList.contains("editing");
+    const gesture = {
+      button, id, touch, ready: editing && !touch,
+      startX: x, startY: y, x, baseCenter: (rect.left + rect.right) / 2,
+      startScroll: keyStrip.scrollLeft, dragging: false, target: null, after: false, frame: null,
+    };
+    keyGesture = gesture;
+    if (gesture.ready) {
+      keyStrip.setPointerCapture(id);
+    } else {
+      gesture.hold = setTimeout(() => {
+        gesture.ready = true;
+        if (!editing) previousKeyOrder = Array.from(keyStrip.children);
+        keyStrip.classList.add("editing");
+        keyReorderControls.hidden = false;
+        if (!touch) keyStrip.setPointerCapture(id);
+      }, 450);
+    }
+  }
+
+  function drawKeyDrag() {
+    const gesture = keyGesture;
+    const bounds = keyStrip.getBoundingClientRect();
+    const edge = 34;
+    if (gesture.x < bounds.left + edge) keyStrip.scrollLeft -= 8;
+    else if (gesture.x > bounds.right - edge) keyStrip.scrollLeft += 8;
+    const dx = gesture.x - gesture.startX;
+    gesture.button.style.transform =
+      `translateX(${dx + keyStrip.scrollLeft - gesture.startScroll}px)`;
+
+    const center = gesture.baseCenter + dx;
+    const others = Array.from(keyStrip.children).filter(button =>
+      button !== gesture.button && !button.hidden
+    );
+    const next = others.find(button => {
+      const rect = button.getBoundingClientRect();
+      return center < (rect.left + rect.right) / 2;
+    });
+    if (gesture.target) delete gesture.target.dataset.drop;
+    gesture.target = next ?? others.at(-1);
+    gesture.after = !next;
+    if (gesture.target) gesture.target.dataset.drop = gesture.after ? "after" : "before";
+    gesture.frame = requestAnimationFrame(drawKeyDrag);
+  }
+
+  function moveKeyGesture(x, y) {
+    const gesture = keyGesture;
+    if (!gesture.ready) {
+      if (Math.hypot(x - gesture.startX, y - gesture.startY) > 10) endKeyGesture(false);
+      return;
+    }
+    gesture.x = x;
+    if (!gesture.dragging && Math.abs(x - gesture.startX) > 5) {
+      gesture.dragging = true;
+      gesture.button.classList.add("reordering");
+      drawKeyDrag();
+    }
+  }
+
+  function endKeyGesture(commit) {
+    const gesture = keyGesture;
+    if (!gesture) return;
+    if (commit && gesture.dragging) {
+      cancelAnimationFrame(gesture.frame);
+      drawKeyDrag();
+    }
+    keyGesture = null;
+    clearTimeout(gesture.hold);
+    if (!gesture.dragging) return;
+    cancelAnimationFrame(gesture.frame);
+    gesture.button.classList.remove("reordering");
+    gesture.button.style.removeProperty("transform");
+    if (!gesture.target) return;
+    delete gesture.target.dataset.drop;
+    if (!commit) return;
+    if (gesture.after) gesture.target.after(gesture.button);
+    else gesture.target.before(gesture.button);
+  }
+
+  keyStrip.addEventListener("touchstart", (e) => {
+    const touch = e.changedTouches[0];
+    startKeyGesture(e.target.closest(".key-btn"), touch.clientX, touch.clientY, touch.identifier, true);
+  }, { passive: true });
+  keyStrip.addEventListener("touchmove", (e) => {
+    if (!keyGesture?.touch) return;
+    const touch = Array.from(e.changedTouches).find(t => t.identifier === keyGesture.id);
+    if (!touch) return;
+    if (keyGesture.ready) e.preventDefault();
+    moveKeyGesture(touch.clientX, touch.clientY);
+  }, { passive: false });
+  for (const type of ["touchend", "touchcancel"]) {
+    keyStrip.addEventListener(type, (e) => {
+      if (!keyGesture?.touch || !Array.from(e.changedTouches).some(t => t.identifier === keyGesture.id)) return;
+      if (keyStrip.classList.contains("editing")) e.preventDefault();
+      endKeyGesture(type === "touchend");
+    }, { passive: false });
+  }
+
+  keyStrip.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" && e.button === 0) {
+      startKeyGesture(e.target.closest(".key-btn"), e.clientX, e.clientY, e.pointerId, false);
+    }
+  });
+  keyStrip.addEventListener("pointermove", (e) => {
+    if (keyGesture && !keyGesture.touch && keyGesture.id === e.pointerId) moveKeyGesture(e.clientX, e.clientY);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"]) {
+    keyStrip.addEventListener(type, (e) => {
+      if (keyGesture && !keyGesture.touch && keyGesture.id === e.pointerId &&
+          (type !== "pointerleave" || !keyStrip.hasPointerCapture(e.pointerId))) {
+        endKeyGesture(type === "pointerup");
+      }
+    });
+  }
+  keyStrip.addEventListener("contextmenu", (e) => e.preventDefault());
+  keyStrip.addEventListener("click", (e) => {
+    if (keyStrip.classList.contains("editing")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, { capture: true });
+  function closeKeyReorder() {
+    endKeyGesture(false);
+    keyStrip.classList.remove("editing");
+    keyReorderControls.hidden = true;
+    previousKeyOrder = null;
+  }
+
+  document.getElementById("cancelKeyReorder").onclick = () => {
+    const savedOrder = previousKeyOrder;
+    closeKeyReorder();
+    if (savedOrder) keyStrip.append(...savedOrder);
+  };
+  document.getElementById("resetKeyReorder").onclick = () => {
+    endKeyGesture(false);
+    keyStrip.append(...defaultKeyOrder);
+    keyStrip.scrollLeft = 0;
+  };
+  document.getElementById("finishKeyReorder").onclick = () => {
+    try {
+      localStorage.setItem(keyLayoutStorage, JSON.stringify(Array.from(keyStrip.children, button => button.id)));
+    } catch (_) { /* The current page still uses the chosen order. */ }
+    closeKeyReorder();
   };
 
   const panel = document.getElementById("settings-panel");
