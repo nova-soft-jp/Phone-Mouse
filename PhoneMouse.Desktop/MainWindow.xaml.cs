@@ -260,6 +260,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             updateCancellation.Cancel();
             Hide();
+            if (lastHistoryConnectionState == true)
+                ConnectionHistoryStore.Append(connectionHistory, new(DateTimeOffset.Now, "切断", "PCでPhone-Mouseを終了しました。"));
             if (tray is not null) tray.Visible = false;
             server.Updated -= OnServerUpdated;
             server.CursorLocateRequested -= OnCursorLocateRequested;
@@ -340,7 +342,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void RecordConnectionTransition(ServerUpdate update)
     {
-        if (lastHistoryConnectionState is null)
+        if (lastHistoryConnectionState is null && !update.Connected)
         {
             lastHistoryConnectionState = update.Connected;
             return;
@@ -371,12 +373,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void RefreshConnectionHistory()
     {
         if (ConnectionHistoryPreview is null) return;
-        var latest = connectionHistory.FirstOrDefault();
+        var rows = ConnectionHistoryRow.Create(connectionHistory);
+        var latest = rows.FirstOrDefault();
         ConnectionHistoryPreview.Text = latest is null
-            ? "接続履歴はまだありません。接続すると、時刻と切断理由がここに表示されます。"
-            : $"{latest.TimeLabel}　{latest.Event}\n{latest.Reason}";
-        ConnectionHistoryItems.ItemsSource = null;
-        ConnectionHistoryItems.ItemsSource = connectionHistory.ToList();
+            ? "接続履歴はまだありません。接続・切断の時刻と理由がここに表示されます。"
+            : string.Join("\n", new[] { $"{latest.Event}　{latest.TimeLabel}", latest.RelatedTimeLabel, latest.Reason }
+                .Where(line => line is not null));
+        ConnectionHistoryItems.ItemsSource = rows;
     }
 
     private void OpenConnectionHistory_Click(object sender, RoutedEventArgs e)

@@ -49,7 +49,7 @@
                       </Button>
                       <TextBlock Text="接続履歴" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <TextBlock x:Name="ConnectionHistoryPreview" Grid.Row="1" Text="接続履歴はまだありません。接続すると、時刻と切断理由がここに表示されます。"
+                    <TextBlock x:Name="ConnectionHistoryPreview" Grid.Row="1" Text="接続履歴はまだありません。接続・切断の時刻と理由がここに表示されます。"
                                Margin="0,12,0,0" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   </Grid>
                 </Border>
@@ -228,7 +228,7 @@
               <Button DockPanel.Dock="Right" Content="閉じる" Click="CloseConnectionHistory_Click" Style="{StaticResource FlatActionButton}"/>
               <StackPanel>
                 <TextBlock Text="接続履歴" FontSize="26" FontWeight="SemiBold"/>
-                <TextBlock Text="接続した時刻と、接続が終了した理由を新しい順に表示します。" FontSize="13" Foreground="{DynamicResource SecondaryText}" Margin="0,5,0,0"/>
+                <TextBlock Text="接続・切断の時刻と、接続が終了した理由を新しい順に表示します。" FontSize="13" Foreground="{DynamicResource SecondaryText}" Margin="0,5,0,0"/>
               </StackPanel>
             </DockPanel>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -243,6 +243,16 @@
                         </Ellipse>
                         <StackPanel Grid.Column="1">
                           <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding TimeLabel}" Foreground="{DynamicResource SecondaryText}"/><TextBlock Text="{Binding Event}" FontSize="15" FontWeight="SemiBold"/></DockPanel>
+                          <TextBlock Text="{Binding RelatedTimeLabel}" Foreground="{DynamicResource SecondaryText}">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Margin" Value="0,6,0,0"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding RelatedTimeLabel}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
                           <TextBlock Text="{Binding Reason}" FontSize="13" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         </StackPanel>
                       </Grid>
