@@ -69,6 +69,52 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         server.Updated += OnServerUpdated;
         server.CursorLocateRequested += OnCursorLocateRequested;
+        PrepareLaunchReveal();
+    }
+
+    private void PrepareLaunchReveal()
+    {
+        LaunchReveal.Logo = Icon is BitmapFrame iconFrame
+            ? iconFrame.Decoder.Frames.MaxBy(frame => frame.PixelWidth)
+            : Icon as BitmapSource;
+
+        if (LaunchReveal.Logo is null)
+        {
+            LaunchReveal.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ContentRendered += PlayLaunchReveal;
+    }
+
+    private void PlayLaunchReveal(object? sender, EventArgs e)
+    {
+        ContentRendered -= PlayLaunchReveal;
+        var hold = TimeSpan.FromMilliseconds(700);
+        var gestureDuration = TimeSpan.FromMilliseconds(480);
+        var swing = new DoubleAnimationUsingKeyFrames
+        {
+            BeginTime = hold,
+            FillBehavior = FillBehavior.Stop,
+        };
+        var swingEase = new SineEase { EasingMode = EasingMode.EaseInOut };
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(-17, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130)), swingEase));
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(17, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(325)), swingEase));
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(gestureDuration), swingEase));
+
+        var zoom = new DoubleAnimationUsingKeyFrames
+        {
+            BeginTime = hold + gestureDuration,
+        };
+        zoom.KeyFrames.Add(new EasingDoubleKeyFrame(-1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(170)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        zoom.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310)),
+            new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+        zoom.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(750)),
+            new PowerEase { Power = 1.3, EasingMode = EasingMode.EaseIn }));
+        zoom.Completed += (_, _) => LaunchReveal.Visibility = Visibility.Collapsed;
+        LaunchReveal.BeginAnimation(StartupReveal.SwingAngleProperty, swing);
+        LaunchReveal.BeginAnimation(StartupReveal.ProgressProperty, zoom);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
